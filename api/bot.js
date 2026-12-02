@@ -1,3 +1,5 @@
+import { vaultMeta, vaultParse, vaultPickCat, vaultEmoji, vaultSlug, vaultNorm } from './_vault.js';
+
 export default async function handler(req, res) {
   // Le Webhook de Telegram utilise POST
   if (req.method !== 'POST') {
@@ -35,9 +37,62 @@ const FB_AUTH = process.env.FIREBASE_DB_SECRET ? `?auth=${encodeURIComponent(pro
     };
 
     const lowerText = text.toLowerCase();
+
+    // -- REELS VAULT : un lien (TikTok, Reel, Short…) suivi d'un mot = rangé dans cette catégorie --
+    const vaultBase = `${FIREBASE_DB_URL}reelsVault`;
+    const escH = v => String(v || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const sendHtml = async (msg) => {
+      if (!TELEGRAM_TOKEN) return;
+      await fetch(`https://api.telegram.org/bot${TELEGRAM_TOKEN}/sendMessage`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ chat_id: chatId, text: msg, parse_mode: 'HTML', disable_web_page_preview: true })
+      });
+    };
+    const vaultCats = async () => (await (await fetch(`${vaultBase}/cats.json${FB_AUTH}`)).json()) || {};
+    const ensureCat = async (pick, cats) => {
+      if (pick.slug === 'a-trier' || cats[pick.slug]) return;
+      await fetch(`${vaultBase}/cats/${pick.slug}.json${FB_AUTH}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: pick.name, emoji: vaultEmoji(pick.name), createdAt: Date.now() }) });
+      cats[pick.slug] = { name: pick.name, emoji: vaultEmoji(pick.name) };
+    };
+    const catLabel = (slug, cats) => slug === 'a-trier' ? '📥 À trier' : `${(cats[slug] || {}).emoji || vaultEmoji((cats[slug] || {}).name || slug)} ${(cats[slug] || {}).name || slug}`;
+
+    // Réponse à un message « rangée » du bot : le mot écrit devient la nouvelle catégorie
+    const replied = body.message.reply_to_message && body.message.reply_to_message.text || '';
+    const repliedId = (replied.match(/réf\. (v[a-z0-9]+)/) || [])[1];
+    if (repliedId && !/https?:\/\//.test(text)) {
+      const cats = await vaultCats();
+      const pick = vaultPickCat(text.trim().slice(0, 40), cats);
+      await ensureCat(pick, cats);
+      const r = await fetch(`${vaultBase}/items/${repliedId}/cat.json${FB_AUTH}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(pick.slug) });
+      await sendHtml(r.ok ? `✅ Déplacée dans <b>${escH(catLabel(pick.slug, cats))}</b>` : '⚠️ Impossible de déplacer cette vidéo.');
+      return res.status(200).send('OK');
+    }
+
+    const links = vaultParse(text);
+    if (links.length) {
+      const cats = await vaultCats();
+      const lines = [];
+      for (const l of links.slice(0, 10)) {
+        const pick = vaultPickCat(l.label, cats);
+        await ensureCat(pick, cats);
+        let meta = { url: l.url, platform: 'web', title: '', author: '', thumb: '' };
+        try { meta = await vaultMeta(l.url); } catch (e) {}
+        const id = 'v' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+        const caption = text.replace(/https?:\/\/\S+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 300);
+        const item = { url: meta.url || l.url, platform: meta.platform, title: meta.title || '', author: meta.author || '', thumb: meta.thumb || '',
+          caption: links.length === 1 && caption !== l.label ? caption : '', cat: pick.slug, note: '', seen: false, fav: false, createdAt: Date.now(), via: 'telegram', metaAt: Date.now() };
+        const r = await fetch(`${vaultBase}/items/${id}.json${FB_AUTH}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(item) });
+        lines.push(r.ok
+          ? `✅ <b>${escH(catLabel(pick.slug, cats))}</b>${pick.isNew ? ' (nouvelle)' : ''}\n${escH((meta.title || meta.url || l.url).slice(0, 90))}${meta.author ? ' · @' + escH(meta.author) : ''}\n<i>réf. ${id}</i>`
+          : `⚠️ Impossible d'enregistrer ${escH(l.url)}`);
+      }
+      const inbox = links.some(l => !l.label);
+      await sendHtml(`🎬 <b>Reels Vault</b>\n\n${lines.join('\n\n')}${inbox ? '\n\n💡 Ajoute un mot après le lien (ex : <code>musique</code>) pour choisir la catégorie, ou <b>réponds à ce message</b> avec le mot.' : ''}`);
+      return res.status(200).send('OK');
+    }
     
     if (lowerText === '/start') {
-      await sendMessage("👋 *Bienvenue sur Handy Finance Bot !*\n\nPour une transaction, envoyez UNE SEULE LIGNE, par exemple :\n👉 `Depense 5000 Repas`\n👉 `Entree 15000 Cadeau`\n\nPour un abonnement, envoyez :\n👉 `Abo Netflix 1 Rouge Jean`");
+      await sendMessage("👋 *Bienvenue sur Handy Finance Bot !*\n\nPour une transaction, envoyez UNE SEULE LIGNE, par exemple :\n👉 `Depense 5000 Repas`\n👉 `Entree 15000 Cadeau`\n\nPour un abonnement, envoyez :\n👉 `Abo Netflix 1 Rouge Jean`\n\n🎬 *Reels Vault* : envoyez un lien suivi de sa catégorie :\n👉 `https://vm.tiktok.com/... musique`");
       return res.status(200).send('OK');
     }
 

@@ -2,7 +2,6 @@
 init();
 initSyncIndicator();
 openViewFromHash();
-attachDescSync();
 if (typeof attachNotesSync === 'function') attachNotesSync();
 initAuth();
 

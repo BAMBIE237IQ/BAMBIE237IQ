@@ -1,0 +1,686 @@
+// ==================== REELS VAULT ====================
+// Ton coffre à vidéos : TikTok, Reels, Shorts, YouTube, Pinterest… rangés par catégorie.
+// Écris (ou colle) un lien suivi d'un mot : « https://… musique » -> rangé dans 🎵 Musique.
+// Trois façons d'ajouter : la barre en haut de la rubrique, le bouton Partager du téléphone
+// (Handy installée depuis Chrome), ou le bot Telegram (api/bot.js).
+//
+// Nœud Firebase à part (reelsVault), hors de userData : save() réécrit userData en entier,
+// alors que le bot et le partage ajoutent des vidéos à tout moment. Chaque vidéo est écrite seule.
+// Forme : { items: { id: { url, platform, title, author, thumb, caption, cat, note, seen, fav, createdAt, via } },
+//           cats:  { slug: { name, emoji, createdAt } } }
+const VAULT_KEY = 'handy-vault', VAULT_DIRTY_KEY = 'handy-vault-dirty';
+const VAULT_INBOX = 'a-trier';
+const VAULT_PF = {
+    tiktok: { name: 'TikTok', icon: 'tiktok', color: '#25f4ee' },
+    instagram: { name: 'Instagram', icon: 'instagram', color: '#e1306c' },
+    youtube: { name: 'YouTube', icon: 'youtube', color: '#ff0033' },
+    facebook: { name: 'Facebook', icon: 'facebook', color: '#1877f2' },
+    x: { name: 'X', icon: 'x_logo', color: '#e7e7e7' },
+    pinterest: { name: 'Pinterest', icon: 'pinterest', color: '#e60023' },
+    vimeo: { name: 'Vimeo', icon: 'vimeo', color: '#1ab7ea' },
+    threads: { name: 'Threads', icon: 'threads', color: '#e7e7e7' },
+    snapchat: { name: 'Snapchat', icon: 'snapchat', color: '#fffc00' },
+    linkedin: { name: 'LinkedIn', icon: 'linkedin', color: '#0a66c2' },
+    web: { name: 'Lien', icon: 'public', color: '#a8a8a8' }
+};
+
+let VAULT = { items: {}, cats: {} };
+let vaultDirty = {};            // chemin -> valeur (null = effacer), en attente d'envoi
+let vaultRef = null, vaultFlushTimer = null, vaultLoaded = false;
+let vaultFilter = 'all';        // all | unseen | fav | cat:<slug>
+let vaultQuery = '', vaultSort = 'new';
+let vaultSheetId = null, vaultSheetFiling = false, vaultCatEdit = null;
+const vaultThumbRetry = new Set();
+
+try { const c = JSON.parse(localStorage.getItem(VAULT_KEY)); if (c) VAULT = { items: c.items || {}, cats: c.cats || {} }; } catch (e) {}
+try { vaultDirty = JSON.parse(localStorage.getItem(VAULT_DIRTY_KEY)) || {}; } catch (e) {}
+
+// ---------- Règles de rangement (identiques à api/_vault.js) ----------
+function vaultNorm(s) {
+    return String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
+        .replace(/[^a-z0-9]+/g, ' ').trim().replace(/(\w{3,})s\b/g, '$1');
+}
+function vaultSlug(s) { return vaultNorm(s).replace(/ /g, '-').slice(0, 40) || VAULT_INBOX; }
+const VAULT_EMOJI_RULES = [
+    [/musi|\bson\b|beat|chanson|rap|afro|playlist|audio/, '🎵'], [/motion|anim|after ?effect/, '🎬'], [/design|graphi|logo|typo|\bui\b|\bux\b/, '🎨'],
+    [/montage|edit|capcut|premiere|transition/, '✂️'], [/video|film|cine|camera|tournage/, '🎥'], [/photo/, '📷'],
+    [/cuisine|recette|food|manger|plat/, '🍳'], [/sport|muscu|fitness|gym|workout/, '💪'], [/sante|bien etre|medit/, '🧘'],
+    [/\bia\b|\bai\b|claude|gpt|chatgpt|prompt/, '🤖'], [/code|\bdev|program|\bweb\b|tech/, '💻'], [/business|vente|marketing|argent|finance|crypto/, '💼'],
+    [/humour|drole|meme|blague/, '😂'], [/voyage|lieu|visite|tourisme/, '✈️'], [/mode|style|tenue|outfit/, '👗'],
+    [/tuto|astuce|apprendre|cours|formation/, '📚'], [/inspi|idee|motivation/, '💡'], [/danse/, '💃'], [/anglais|langue/, '🗣️'], [/trier|inbox/, '📥']
+];
+function vaultEmojiFor(name) {
+    const n = ' ' + vaultNorm(name) + ' ';
+    for (const [re, e] of VAULT_EMOJI_RULES) if (re.test(n)) return e;
+    return '🏷️';
+}
+function vaultParse(text) {
+    const src = String(text || '');
+    const re = /(https?:\/\/[^\s<>"']+|(?<![\w.@/])(?:www\.)?(?:vm\.|vt\.)?(?:tiktok|instagram|youtube|youtu|facebook|fb|pinterest|vimeo|x|twitter|threads)\.(?:com|be|watch|net|it)\/[^\s<>"']+)/gi;
+    const hits = [];
+    let m;
+    while ((m = re.exec(src))) hits.push({ raw: m[0], start: m.index, end: m.index + m[0].length });
+    const clean = s => s.replace(/#[\wÀ-ɏ]+/g, ' ').replace(/[\s,;:|/\\\-–—>·•.!?()[\]{}"'«»]+/g, ' ').trim();
+    return hits.map((h, i) => {
+        let url = h.raw.replace(/[),.;!?»"']+$/, '');
+        if (!/^https?:/i.test(url)) url = 'https://' + url;
+        const after = clean(src.slice(h.end, i + 1 < hits.length ? hits[i + 1].start : src.length));
+        const before = i === 0 ? clean(src.slice(0, h.start)) : '';
+        let label = after;
+        if (!label && before && before.split(' ').length <= 4) label = before;
+        if (label.split(' ').length > 5) label = label.split(' ').slice(0, 5).join(' ');
+        return { url, label: label.slice(0, 40) };
+    });
+}
+function vaultPickCat(label) {
+    if (!label) return { slug: VAULT_INBOX, name: 'À trier', isNew: false };
+    const n = vaultNorm(label);
+    if (n === vaultNorm('à trier')) return { slug: VAULT_INBOX, name: 'À trier', isNew: false };
+    const list = Object.entries(VAULT.cats).map(([slug, c]) => ({ slug, name: c.name || slug, n: vaultNorm(c.name || slug) }));
+    const exact = list.find(c => c.n === n || c.slug === vaultSlug(label));
+    if (exact) return { slug: exact.slug, name: exact.name, isNew: false };
+    if (n.length >= 4) {
+        const pre = list.find(c => c.n.startsWith(n + ' ') || n.startsWith(c.n + ' '));
+        if (pre) return { slug: pre.slug, name: pre.name, isNew: false };
+    }
+    return { slug: vaultSlug(label), name: label.charAt(0).toUpperCase() + label.slice(1), isNew: true };
+}
+function vaultPlatform(url) {
+    let h = '';
+    try { h = new URL(url).hostname.replace(/^www\.|^m\./, ''); } catch (e) {}
+    if (/tiktok\.com$/.test(h)) return 'tiktok';
+    if (/instagram\.com$|instagr\.am$/.test(h)) return 'instagram';
+    if (/youtube\.com$|youtu\.be$/.test(h)) return 'youtube';
+    if (/facebook\.com$|fb\.watch$|fb\.com$/.test(h)) return 'facebook';
+    if (/(^|\.)x\.com$|twitter\.com$/.test(h)) return 'x';
+    if (/pinterest\.|pin\.it$/.test(h)) return 'pinterest';
+    if (/vimeo\.com$/.test(h)) return 'vimeo';
+    if (/threads\.(net|com)$/.test(h)) return 'threads';
+    if (/snapchat\.com$/.test(h)) return 'snapchat';
+    if (/linkedin\.com$/.test(h)) return 'linkedin';
+    return 'web';
+}
+// Même vidéo = même clé, quel que soit le pistage ajouté au lien
+function vaultUrlKey(url) {
+    try {
+        const u = new URL(url);
+        const yt = vaultYoutubeId(url);
+        if (yt) return 'yt:' + yt;
+        const tt = url.match(/\/video\/(\d{8,})/);
+        if (tt) return 'tt:' + tt[1];
+        const ig = url.match(/instagram\.com\/(?:[\w.]+\/)?(?:p|reels?|tv)\/([\w-]+)/);
+        if (ig) return 'ig:' + ig[1];
+        return (u.hostname.replace(/^www\.|^m\./, '') + u.pathname.replace(/\/+$/, '')).toLowerCase();
+    } catch (e) { return String(url).toLowerCase(); }
+}
+function vaultYoutubeId(url) { const m = String(url).match(/(?:youtu\.be\/|[?&]v=|\/shorts\/|\/embed\/|\/live\/)([\w-]{11})/); return m ? m[1] : ''; }
+function vaultEmbed(it) {
+    const url = it.url || '';
+    const yt = vaultYoutubeId(url);
+    if (yt) return { src: `https://www.youtube.com/embed/${yt}?rel=0`, tall: /\/shorts\//.test(url) };
+    const tt = url.match(/tiktok\.com\/.*\/video\/(\d+)/);
+    if (tt) return { src: `https://www.tiktok.com/player/v1/${tt[1]}?music_info=1&description=1&rel=0`, tall: true };
+    const ig = url.match(/instagram\.com\/(?:[\w.]+\/)?(p|reels?|tv)\/([\w-]+)/);
+    if (ig) return { src: `https://www.instagram.com/${ig[1] === 'p' ? 'p' : 'reel'}/${ig[2]}/embed`, tall: true };
+    const vm = url.match(/vimeo\.com\/(\d+)/);
+    if (vm) return { src: `https://player.vimeo.com/video/${vm[1]}`, tall: false };
+    return null;
+}
+
+// ---------- Données : local d'abord, puis Firebase ----------
+function vaultSetLocal(path, value) {
+    const parts = path.split('/');
+    let o = VAULT;
+    for (let i = 0; i < parts.length - 1; i++) {
+        if (o[parts[i]] == null || typeof o[parts[i]] !== 'object') { if (value === null) return; o[parts[i]] = {}; }
+        o = o[parts[i]];
+    }
+    const k = parts[parts.length - 1];
+    if (value === null) delete o[k]; else o[k] = value;
+}
+function vaultPersist() {
+    try { localStorage.setItem(VAULT_KEY, JSON.stringify(VAULT)); } catch (e) {}
+    try { localStorage.setItem(VAULT_DIRTY_KEY, JSON.stringify(vaultDirty)); } catch (e) {}
+}
+// Firebase refuse un envoi où un chemin contient un autre : on fusionne dans le parent.
+function vaultSet(path, value) {
+    vaultSetLocal(path, value);
+    const parent = Object.keys(vaultDirty).find(p => path.startsWith(p + '/'));
+    if (parent) {
+        const sub = path.slice(parent.length + 1).split('/');
+        if (vaultDirty[parent] === null) { /* parent effacé : on le recrée entier */ vaultDirty[parent] = JSON.parse(JSON.stringify(vaultGet(parent) || null)); }
+        else {
+            let o = vaultDirty[parent];
+            for (let i = 0; i < sub.length - 1; i++) { o[sub[i]] = o[sub[i]] || {}; o = o[sub[i]]; }
+            if (value === null) delete o[sub[sub.length - 1]]; else o[sub[sub.length - 1]] = value;
+        }
+    } else {
+        Object.keys(vaultDirty).forEach(p => { if (p.startsWith(path + '/')) delete vaultDirty[p]; });
+        vaultDirty[path] = value;
+    }
+    vaultPersist();
+    clearTimeout(vaultFlushTimer);
+    vaultFlushTimer = setTimeout(vaultFlush, 400);
+}
+function vaultGet(path) { return path.split('/').reduce((o, k) => (o == null ? undefined : o[k]), VAULT); }
+
+function vaultFlush() {
+    if (typeof firebase === 'undefined' || !firebase.apps.length) return;
+    if (typeof currentUser !== 'undefined' && !currentUser) return;
+    const batch = vaultDirty;
+    if (!Object.keys(batch).length) return;
+    const sent = JSON.stringify(batch);
+    firebase.database().ref('reelsVault').update(batch).then(() => {
+        // n'efface que ce qui n'a pas changé entre-temps
+        const now = JSON.parse(sent);
+        Object.keys(now).forEach(p => { if (JSON.stringify(vaultDirty[p]) === JSON.stringify(now[p])) delete vaultDirty[p]; });
+        vaultPersist();
+    }).catch(err => console.warn('Reels Vault', err && err.code));
+}
+
+function attachVaultSync() {
+    if (typeof firebase === 'undefined' || !firebase.apps.length) return;
+    if (vaultRef) vaultRef.off('value');
+    vaultRef = firebase.database().ref('reelsVault');
+    vaultRef.on('value', snap => {
+        const d = snap.val() || {};
+        VAULT = { items: d.items || {}, cats: d.cats || {} };
+        Object.entries(vaultDirty).forEach(([p, v]) => vaultSetLocal(p, v));   // mes changements pas encore partis
+        vaultLoaded = true;
+        vaultPersist();
+        vaultFlush();
+        vaultMetaSweep();
+        if (S.currentView === 'vault') renderVault();
+        if (vaultSheetId) renderVaultSheet();
+    }, err => console.warn('Reels Vault', err && err.code));
+}
+
+// ---------- Lecture ----------
+function vaultItems() { return Object.entries(VAULT.items).map(([id, it]) => ({ id, ...it })).filter(it => it && it.url); }
+function vaultCatName(slug) { return slug === VAULT_INBOX ? ((VAULT.cats[VAULT_INBOX] || {}).name || 'À trier') : ((VAULT.cats[slug] || {}).name || slug || 'À trier'); }
+function vaultCatEmoji(slug) { return (VAULT.cats[slug] || {}).emoji || (slug === VAULT_INBOX ? '📥' : vaultEmojiFor(vaultCatName(slug))); }
+function vaultCatList() {
+    const counts = {};
+    vaultItems().forEach(it => { const c = VAULT.cats[it.cat] || it.cat === VAULT_INBOX ? it.cat : VAULT_INBOX; counts[c] = (counts[c] || 0) + 1; });
+    const slugs = new Set([...Object.keys(VAULT.cats), ...Object.keys(counts)]);
+    return [...slugs].map(slug => ({ slug, name: vaultCatName(slug), emoji: vaultCatEmoji(slug), count: counts[slug] || 0 }))
+        .filter(c => c.slug !== VAULT_INBOX || c.count)
+        .sort((a, b) => (a.slug === VAULT_INBOX) - (b.slug === VAULT_INBOX) || b.count - a.count || a.name.localeCompare(b.name));
+}
+function vaultItemCat(it) { return VAULT.cats[it.cat] || it.cat === VAULT_INBOX ? it.cat : VAULT_INBOX; }
+function vaultTitle(it) {
+    return it.title || it.caption || `Vidéo ${(VAULT_PF[it.platform] || VAULT_PF.web).name}${it.author ? ' de @' + it.author : ''}`;
+}
+function vaultAgo(ts) {
+    if (!ts) return '';
+    const d = Math.floor((Date.now() - ts) / 86400000);
+    if (d <= 0) return "aujourd'hui";
+    if (d === 1) return 'hier';
+    if (d < 7) return `il y a ${d} j`;
+    return new Date(ts).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: d > 300 ? 'numeric' : undefined });
+}
+
+// ---------- Ajout ----------
+function vaultNewId() { return 'v' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+function vaultEnsureCat(pick) {
+    if (pick.slug === VAULT_INBOX || VAULT.cats[pick.slug]) return;
+    vaultSet('cats/' + pick.slug, { name: pick.name, emoji: vaultEmojiFor(pick.name), createdAt: Date.now() });
+}
+// Range chaque lien du texte. Renvoie [{ id, cat, dup }]
+function vaultAddText(text, opts = {}) {
+    const parsed = vaultParse(text);
+    const byKey = {};
+    vaultItems().forEach(it => { byKey[vaultUrlKey(it.url)] = it.id; });
+    return parsed.map(p => {
+        const pick = vaultPickCat(opts.ignoreLabel ? '' : p.label);
+        const key = vaultUrlKey(p.url);
+        const existing = byKey[key];
+        if (existing) {
+            if (pick.slug !== VAULT_INBOX) { vaultEnsureCat(pick); vaultSet(`items/${existing}/cat`, pick.slug); }
+            return { id: existing, cat: pick.slug !== VAULT_INBOX ? pick.slug : VAULT.items[existing].cat, dup: true };
+        }
+        vaultEnsureCat(pick);
+        const id = vaultNewId();
+        const yt = vaultYoutubeId(p.url);
+        vaultSet('items/' + id, {
+            url: p.url, platform: vaultPlatform(p.url), title: '', author: '', caption: (opts.caption || '').slice(0, 300),
+            thumb: yt ? `https://i.ytimg.com/vi/${yt}/hqdefault.jpg` : '',
+            cat: pick.slug, note: '', seen: false, fav: false, createdAt: Date.now(), via: opts.via || 'app'
+        });
+        byKey[key] = id;
+        vaultFetchMeta(id);
+        return { id, cat: pick.slug, dup: false, isNew: pick.isNew };
+    });
+}
+
+const vaultMetaBusy = new Set();
+async function vaultFetchMeta(id, force) {
+    const it = VAULT.items[id];
+    if (!it || vaultMetaBusy.has(id)) return;
+    if (!force && it.title && it.thumb) return;
+    vaultMetaBusy.add(id);
+    try {
+        const r = await fetch('/api/vault-meta?url=' + encodeURIComponent(it.url));
+        if (!r.ok) return;
+        const m = await r.json();
+        const cur = VAULT.items[id];
+        if (!cur) return;
+        const patch = { ...cur, metaAt: Date.now() };
+        if (m.title && (force || !cur.title)) patch.title = m.title;
+        if (m.author && (force || !cur.author)) patch.author = m.author;
+        if (m.thumb) patch.thumb = m.thumb;
+        if (m.url && m.url !== cur.url && /\/(vm|vt)\.tiktok|pin\.it|fb\.watch/.test(cur.url)) patch.url = m.url;
+        if (m.platform && m.platform !== 'web') patch.platform = m.platform;
+        vaultSet('items/' + id, patch);
+        if (S.currentView === 'vault') renderVaultGrid();
+        if (vaultSheetId === id) renderVaultSheet();
+    } catch (e) { /* hors ligne ou aperçu local : la vidéo reste rangée, sans miniature */ }
+    finally { vaultMetaBusy.delete(id); }
+}
+// Vidéos ajoutées par le bot ou un autre appareil sans titre : on complète doucement
+function vaultMetaSweep() {
+    vaultItems().filter(it => !it.title && !it.metaAt).slice(0, 6).forEach(it => vaultFetchMeta(it.id));
+}
+// Miniature TikTok / Instagram périmée : on en redemande une, une fois par visite
+function vaultThumbErr(img, id) {
+    const box = img.closest('.vault-thumb');
+    img.remove();
+    if (box) box.classList.add('no-img');
+    if (!vaultThumbRetry.has(id)) { vaultThumbRetry.add(id); vaultFetchMeta(id, true); }
+}
+
+function vaultSubmit() {
+    const input = document.getElementById('vaultInput');
+    const text = input.value.trim();
+    if (!text) { input.focus(); return; }
+    const res = vaultAddText(text);
+    if (!res.length) { toast("Je ne trouve pas de lien. Colle l'adresse de la vidéo, puis un mot (ex : musique)."); return; }
+    input.value = '';
+    vaultPreviewInput();
+    const cats = [...new Set(res.map(r => r.cat))].map(c => `${vaultCatEmoji(c)} ${vaultCatName(c)}`).join(', ');
+    const dups = res.filter(r => r.dup).length;
+    toast(res.length === 1
+        ? (dups ? `Déjà dans le vault · rangée dans ${cats}` : `Rangée dans ${cats}`)
+        : `${res.length} vidéos rangées : ${cats}${dups ? ` (${dups} déjà là)` : ''}`);
+    if (res.length === 1 && res[0].cat === VAULT_INBOX && !res[0].dup) openVaultSheet(res[0].id, true);
+    renderVault();
+}
+async function vaultPaste() {
+    const input = document.getElementById('vaultInput');
+    try {
+        const t = await navigator.clipboard.readText();
+        if (!t) { toast('Le presse-papiers est vide'); return; }
+        input.value = (input.value ? input.value.trim() + ' ' : '') + t.trim() + ' ';
+        vaultPreviewInput();
+    } catch (e) { toast('Appuie longuement dans la case puis « Coller »'); }
+    input.focus();
+    input.setSelectionRange(input.value.length, input.value.length);
+}
+function vaultPreviewInput() {
+    const box = document.getElementById('vaultPreview');
+    const input = document.getElementById('vaultInput');
+    if (!box || !input) return;
+    const parsed = vaultParse(input.value);
+    if (!parsed.length) {
+        box.innerHTML = input.value.trim()
+            ? `<span class="vp-warn">Pas encore de lien reconnu.</span>`
+            : `<div>Exemple : <code>https://vm.tiktok.com/… musique</code> ou <code>https://youtu.be/… motion design</code>. Plusieurs liens d'un coup, c'est possible.</div>`;
+        return;
+    }
+    box.innerHTML = parsed.map(p => {
+        const pick = vaultPickCat(p.label);
+        const pf = VAULT_PF[vaultPlatform(p.url)] || VAULT_PF.web;
+        const where = pick.slug === VAULT_INBOX
+            ? `<span class="vp-cat inbox">📥 À trier</span><small>écris un mot après le lien pour choisir</small>`
+            : `<span class="vp-cat">${pick.isNew ? vaultEmojiFor(pick.name) : vaultCatEmoji(pick.slug)} ${escHtml(pick.name)}</span>${pick.isNew ? '<small>nouvelle catégorie</small>' : ''}`;
+        return `<div class="vp-row"><span class="vp-pf" style="--pf:${pf.color}">${pf.name}</span><span class="material-icons-outlined">arrow_forward</span>${where}</div>`;
+    }).join('');
+}
+
+// ---------- Actions sur une vidéo ----------
+function vaultToggleFav(id) { const it = VAULT.items[id]; if (!it) return; vaultSet(`items/${id}/fav`, !it.fav); renderVaultGrid(); if (vaultSheetId === id) renderVaultSheet(); }
+function vaultToggleSeen(id) { const it = VAULT.items[id]; if (!it) return; vaultSet(`items/${id}/seen`, !it.seen); renderVault(); if (vaultSheetId === id) renderVaultSheet(); }
+function vaultMove(id, slug) {
+    if (!VAULT.items[id]) return;
+    if (slug !== VAULT_INBOX && !VAULT.cats[slug]) return;
+    vaultSet(`items/${id}/cat`, slug);
+    if (vaultSheetFiling) { toast(`Rangée dans ${vaultCatEmoji(slug)} ${vaultCatName(slug)}`); closeVaultSheet(); }
+    else renderVaultSheet();
+    renderVault();
+}
+function vaultMoveNew(id) {
+    const inp = document.getElementById('vaultSheetNewCat');
+    const name = (inp && inp.value || '').trim();
+    if (!name) { inp && inp.focus(); return; }
+    const pick = vaultPickCat(name);
+    vaultEnsureCat(pick);
+    vaultMove(id, pick.slug);
+}
+function vaultCopy(id) {
+    const it = VAULT.items[id]; if (!it) return;
+    const done = () => toast('Lien copié');
+    if (navigator.clipboard) navigator.clipboard.writeText(it.url).then(done, () => prompt('Copie le lien :', it.url));
+    else prompt('Copie le lien :', it.url);
+}
+function vaultShare(id) {
+    const it = VAULT.items[id]; if (!it) return;
+    if (navigator.share) navigator.share({ title: vaultTitle(it), url: it.url }).catch(() => {});
+    else vaultCopy(id);
+}
+function vaultDelete(id) {
+    const it = VAULT.items[id]; if (!it) return;
+    if (!confirm(`Retirer « ${vaultTitle(it).slice(0, 60)} » du vault ?`)) return;
+    vaultSet('items/' + id, null);
+    closeVaultSheet();
+    renderVault();
+    toast('Vidéo retirée');
+}
+let vaultNoteTimer = null;
+function vaultNoteInput(id, el) {
+    clearTimeout(vaultNoteTimer);
+    vaultNoteTimer = setTimeout(() => { if (VAULT.items[id]) vaultSet(`items/${id}/note`, el.value.slice(0, 4000)); }, 500);
+}
+
+// ---------- Fiche d'une vidéo (lecteur + rangement) ----------
+function openVaultSheet(id, filing) {
+    vaultSheetId = id;
+    vaultSheetFiling = !!filing;
+    const it = VAULT.items[id];
+    if (it && !it.seen && !filing) vaultSet(`items/${id}/seen`, true);
+    renderVaultSheet(true);
+    document.getElementById('vaultOverlay').classList.add('active');
+    if (it && !it.title) vaultFetchMeta(id);
+}
+function closeVaultSheet() {
+    const ov = document.getElementById('vaultOverlay');
+    if (ov) ov.classList.remove('active');
+    const p = document.getElementById('vaultPlayer'); if (p) p.innerHTML = '';   // coupe le son
+    vaultSheetId = null; vaultSheetFiling = false;
+    if (S.currentView === 'vault') renderVault();
+}
+function vaultPlay() {
+    const it = VAULT.items[vaultSheetId]; if (!it) return;
+    const em = vaultEmbed(it);
+    const box = document.getElementById('vaultPlayer');
+    if (!em || !box) { window.open(it.url, '_blank', 'noopener'); return; }
+    box.classList.add('playing');
+    box.innerHTML = `<iframe src="${escAttr(em.src)}" allow="autoplay; encrypted-media; fullscreen; picture-in-picture; clipboard-write" allowfullscreen loading="lazy" referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
+}
+function renderVaultSheet(fresh) {
+    const box = document.getElementById('vaultSheetBody');
+    const it = VAULT.items[vaultSheetId];
+    if (!box) return;
+    if (!it) { closeVaultSheet(); return; }
+    const id = vaultSheetId;
+    const pf = VAULT_PF[it.platform] || VAULT_PF.web;
+    const em = vaultEmbed(it);
+    const cur = vaultItemCat(it);
+    document.getElementById('vaultSheetTitle').textContent = vaultSheetFiling ? 'Dans quelle catégorie ?' : pf.name;
+    box.classList.toggle('filing', vaultSheetFiling);
+    box.closest('.vault-sheet').classList.toggle('filing', vaultSheetFiling);
+
+    // Le lecteur n'est pas redessiné pendant la lecture
+    const player = document.getElementById('vaultPlayer');
+    const keepPlayer = !fresh && player && player.classList.contains('playing') && player.dataset.id === id;
+
+    const cats = vaultCatList().filter(c => c.slug !== VAULT_INBOX);
+    const chips = cats.map(c => `<button class="vs-chip${c.slug === cur ? ' on' : ''}" onclick="vaultMove('${id}','${escAttr(c.slug)}')">${c.emoji} ${escHtml(c.name)}</button>`).join('')
+        + `<button class="vs-chip inbox${cur === VAULT_INBOX ? ' on' : ''}" onclick="vaultMove('${id}','${VAULT_INBOX}')">📥 À trier</button>`;
+    const catBlock = `
+        <div class="vs-block">
+            ${vaultSheetFiling ? '' : '<div class="vs-label">Catégorie</div>'}
+            <div class="vs-chips">${chips}</div>
+            <div class="vs-newcat">
+                <input id="vaultSheetNewCat" class="qa-input" placeholder="Nouvelle catégorie (ex : motion design)" maxlength="40" onkeydown="if(event.key==='Enter')vaultMoveNew('${id}')">
+                <button class="btn" onclick="vaultMoveNew('${id}')"><span class="material-icons-outlined">add</span> Créer</button>
+            </div>
+        </div>`;
+    const thumb = it.thumb ? `<img src="${escAttr(it.thumb)}" alt="" referrerpolicy="no-referrer" onerror="vaultThumbErr(this,'${id}')">` : '';
+    const playerHtml = `
+        <div id="vaultPlayer" data-id="${id}" class="vs-player${em && em.tall ? ' tall' : ''}${it.thumb ? '' : ' no-img'}" style="--pf:${pf.color}">
+            <span class="vault-thumb vs-poster">${thumb}<span class="vault-ph"><span class="material-icons-outlined">${pf.icon}</span></span></span>
+            <button class="vs-play" onclick="vaultPlay()" aria-label="${em ? 'Lire ici' : 'Ouvrir'}">
+                <span class="material-icons-outlined">${em ? 'play_circle' : 'open_in_new'}</span><b>${em ? 'Lire ici' : 'Ouvrir le lien'}</b>
+            </button>
+        </div>`;
+    const info = `
+        <div class="vs-info">
+            <strong>${escHtml(vaultTitle(it))}</strong>
+            <span>${it.author ? '@' + escHtml(it.author) + ' · ' : ''}${pf.name} · ajoutée ${vaultAgo(it.createdAt)}${it.via === 'telegram' ? ' via Telegram' : it.via === 'partage' ? ' via Partager' : ''}</span>
+        </div>`;
+
+    if (vaultSheetFiling) {
+        box.innerHTML = `
+            <div class="vs-mini">${it.thumb ? `<span class="vault-thumb">${thumb}</span>` : `<span class="vault-thumb no-img" style="--pf:${pf.color}"><span class="vault-ph"><span class="material-icons-outlined">${pf.icon}</span></span></span>`}${info}</div>
+            ${catBlock}
+            <button class="btn vs-later" onclick="closeVaultSheet()">Plus tard (reste dans 📥 À trier)</button>`;
+        setTimeout(() => { const i = document.getElementById('vaultSheetNewCat'); if (i && !cats.length) i.focus(); }, 60);
+        return;
+    }
+
+    const savedPlayer = keepPlayer ? player : null;
+    box.innerHTML = `
+        ${savedPlayer ? '<div id="vaultPlayerSlot"></div>' : playerHtml}
+        ${info}
+        <div class="vs-actions">
+            <a class="btn-primary" href="${escAttr(it.url)}" target="_blank" rel="noopener"><span class="material-icons-outlined">open_in_new</span> Ouvrir dans ${pf.name === 'Lien' ? 'le navigateur' : pf.name}</a>
+            <button class="btn${it.fav ? ' on-fav' : ''}" onclick="vaultToggleFav('${id}')" title="Favori"><span class="material-icons-outlined">star</span>${it.fav ? 'Favori' : 'Favori'}</button>
+            <button class="btn" onclick="vaultToggleSeen('${id}')" title="Vue / à voir"><span class="material-icons-outlined">${it.seen ? 'visibility' : 'visibility_off'}</span>${it.seen ? 'Vue' : 'À voir'}</button>
+            <button class="btn" onclick="vaultShare('${id}')" title="Partager"><span class="material-icons-outlined">share</span></button>
+            <button class="btn" onclick="vaultCopy('${id}')" title="Copier le lien"><span class="material-icons-outlined">content_copy</span></button>
+            <button class="btn danger" onclick="vaultDelete('${id}')" title="Retirer du vault"><span class="material-icons-outlined">delete</span></button>
+        </div>
+        ${catBlock}
+        <div class="vs-block">
+            <div class="vs-label">Ce que je veux en retenir</div>
+            <textarea class="vs-note" rows="3" placeholder="Une idée, le nom du son, l'astuce à refaire…" oninput="vaultNoteInput('${id}', this)">${escHtml(it.note || '')}</textarea>
+            ${it.caption && it.caption !== it.title ? `<details class="vs-caption"><summary>Texte partagé avec le lien</summary><p>${escHtml(it.caption)}</p></details>` : ''}
+        </div>`;
+    if (savedPlayer) document.getElementById('vaultPlayerSlot').replaceWith(savedPlayer);
+}
+
+// ---------- Catégories : renommer, emoji, supprimer ----------
+function openVaultCat(slug) {
+    vaultCatEdit = slug;
+    const c = VAULT.cats[slug] || { name: vaultCatName(slug), emoji: vaultCatEmoji(slug) };
+    document.getElementById('vaultCatName').value = c.name || '';
+    document.getElementById('vaultCatName').disabled = slug === VAULT_INBOX;
+    document.getElementById('vaultCatEmoji').value = c.emoji || vaultEmojiFor(c.name);
+    const n = vaultItems().filter(it => vaultItemCat(it) === slug).length;
+    document.getElementById('vaultCatInfo').textContent = `${n} vidéo${n > 1 ? 's' : ''} dans cette catégorie.`;
+    document.getElementById('vaultCatDel').hidden = slug === VAULT_INBOX;
+    const picks = ['🎵', '🎬', '🎨', '✂️', '🎥', '📷', '🤖', '💻', '💼', '📚', '💡', '🍳', '💪', '😂', '✈️', '👗', '💃', '🗣️', '❤️', '⭐', '🔥', '🏷️'];
+    document.getElementById('vaultCatPicks').innerHTML = picks.map(e => `<button type="button" onclick="document.getElementById('vaultCatEmoji').value='${e}'">${e}</button>`).join('');
+    document.getElementById('vaultCatOverlay').classList.add('active');
+}
+function closeVaultCat() { document.getElementById('vaultCatOverlay').classList.remove('active'); vaultCatEdit = null; }
+function saveVaultCat() {
+    const slug = vaultCatEdit; if (!slug) return;
+    const name = document.getElementById('vaultCatName').value.trim();
+    const emoji = document.getElementById('vaultCatEmoji').value.trim().slice(0, 8) || '🏷️';
+    if (slug === VAULT_INBOX) { vaultSet('cats/' + VAULT_INBOX, { name: 'À trier', emoji, createdAt: Date.now() }); closeVaultCat(); renderVault(); return; }
+    if (!name) { toast('Donne un nom à la catégorie'); return; }
+    const newSlug = vaultSlug(name);
+    const old = VAULT.cats[slug] || {};
+    if (newSlug === slug) {
+        vaultSet('cats/' + slug, { ...old, name, emoji });
+    } else {
+        const target = VAULT.cats[newSlug];
+        vaultSet('cats/' + newSlug, target ? { ...target } : { ...old, name, emoji, createdAt: old.createdAt || Date.now() });
+        vaultItems().filter(it => it.cat === slug).forEach(it => vaultSet(`items/${it.id}/cat`, newSlug));
+        vaultSet('cats/' + slug, null);
+        if (vaultFilter === 'cat:' + slug) vaultFilter = 'cat:' + newSlug;
+        if (target) toast(`Fusionnée avec ${target.emoji || ''} ${target.name}`);
+    }
+    closeVaultCat();
+    renderVault();
+}
+function deleteVaultCat() {
+    const slug = vaultCatEdit; if (!slug || slug === VAULT_INBOX) return;
+    const items = vaultItems().filter(it => it.cat === slug);
+    if (!confirm(`Supprimer la catégorie « ${vaultCatName(slug)} » ?${items.length ? `\nSes ${items.length} vidéo${items.length > 1 ? 's' : ''} iront dans 📥 À trier (rien n'est perdu).` : ''}`)) return;
+    items.forEach(it => vaultSet(`items/${it.id}/cat`, VAULT_INBOX));
+    vaultSet('cats/' + slug, null);
+    if (vaultFilter === 'cat:' + slug) vaultFilter = 'all';
+    closeVaultCat();
+    renderVault();
+}
+function copyVaultCatLinks() {
+    const slug = vaultCatEdit; if (!slug) return;
+    const items = vaultItems().filter(it => vaultItemCat(it) === slug).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    const txt = `${vaultCatEmoji(slug)} ${vaultCatName(slug)}\n` + items.map(it => `• ${vaultTitle(it).slice(0, 80)}\n  ${it.url}`).join('\n');
+    navigator.clipboard ? navigator.clipboard.writeText(txt).then(() => toast(`${items.length} liens copiés`)) : prompt('Copie :', txt);
+}
+
+// ---------- Affichage de la rubrique ----------
+function setVaultFilter(f) { vaultFilter = vaultFilter === f && f !== 'all' ? 'all' : f; renderVault(); }
+let vaultSearchTimer = null;
+function vaultSearchInput(el) {
+    clearTimeout(vaultSearchTimer);
+    vaultSearchTimer = setTimeout(() => { vaultQuery = el.value.trim(); renderVaultGrid(); }, 120);
+}
+function setVaultSort(v) { vaultSort = v; renderVaultGrid(); }
+
+function vaultFiltered() {
+    let list = vaultItems();
+    if (vaultFilter === 'unseen') list = list.filter(it => !it.seen);
+    else if (vaultFilter === 'fav') list = list.filter(it => it.fav);
+    else if (vaultFilter.startsWith('cat:')) { const s = vaultFilter.slice(4); list = list.filter(it => vaultItemCat(it) === s); }
+    if (vaultQuery) {
+        const words = vaultNorm(vaultQuery).split(' ').filter(Boolean);
+        list = list.filter(it => {
+            const hay = vaultNorm([it.title, it.author, it.note, it.caption, vaultCatName(vaultItemCat(it)), (VAULT_PF[it.platform] || {}).name].join(' '));
+            return words.every(w => hay.includes(w));
+        });
+    }
+    const by = {
+        new: (a, b) => (b.createdAt || 0) - (a.createdAt || 0),
+        old: (a, b) => (a.createdAt || 0) - (b.createdAt || 0),
+        title: (a, b) => vaultTitle(a).localeCompare(vaultTitle(b), 'fr'),
+        unseen: (a, b) => (a.seen - b.seen) || (b.createdAt || 0) - (a.createdAt || 0)
+    };
+    return list.sort(by[vaultSort] || by.new);
+}
+
+function vaultCardHtml(it, showCat) {
+    const pf = VAULT_PF[it.platform] || VAULT_PF.web;
+    const cat = vaultItemCat(it);
+    return `<article class="vault-card${it.seen ? ' seen' : ''}" onclick="openVaultSheet('${it.id}')" tabindex="0" onkeydown="if(event.key==='Enter')openVaultSheet('${it.id}')">
+        <div class="vault-thumb${it.thumb ? '' : ' no-img'}" style="--pf:${pf.color}">
+            ${it.thumb ? `<img src="${escAttr(it.thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="vaultThumbErr(this,'${it.id}')">` : ''}
+            <span class="vault-ph"><span class="material-icons-outlined">${pf.icon}</span></span>
+            <span class="vault-pf" title="${pf.name}"><span class="material-icons-outlined">${pf.icon}</span></span>
+            ${it.seen ? '' : '<span class="vault-new">À voir</span>'}
+            <button class="vault-fav${it.fav ? ' on' : ''}" onclick="event.stopPropagation();vaultToggleFav('${it.id}')" aria-label="Favori"><span class="material-icons-outlined">star</span></button>
+            <span class="vault-playico"><span class="material-icons-outlined">play_circle</span></span>
+        </div>
+        <div class="vault-body">
+            <strong>${escHtml(vaultTitle(it))}</strong>
+            <small>${it.author ? '@' + escHtml(it.author) + ' · ' : ''}${vaultAgo(it.createdAt)}</small>
+            ${showCat ? `<span class="vault-catchip">${vaultCatEmoji(cat)} ${escHtml(vaultCatName(cat))}</span>` : ''}
+            ${it.note ? `<p class="vault-note">${escHtml(it.note)}</p>` : ''}
+        </div>
+    </article>`;
+}
+
+function renderVault() {
+    if (!document.getElementById('vaultView')) return;
+    const all = vaultItems();
+    const unseen = all.filter(it => !it.seen).length, favs = all.filter(it => it.fav).length;
+    const cats = vaultCatList();
+    if (vaultFilter.startsWith('cat:') && !cats.some(c => 'cat:' + c.slug === vaultFilter)) vaultFilter = 'all';
+
+    document.getElementById('vaultStats').innerHTML = all.length
+        ? `<b>${all.length}</b> vidéo${all.length > 1 ? 's' : ''} · <b>${cats.length}</b> catégorie${cats.length > 1 ? 's' : ''}${unseen ? ` · <b>${unseen}</b> à voir` : ''}`
+        : 'Ton coffre à vidéos est vide pour l\'instant.';
+
+    const chip = (f, label, n, extra = '') => `<button class="vault-chip${vaultFilter === f ? ' on' : ''}${extra}" onclick="setVaultFilter('${escAttr(f)}')">${label}<span>${n}</span></button>`;
+    const active = vaultFilter.startsWith('cat:') ? vaultFilter.slice(4) : null;
+    document.getElementById('vaultChips').innerHTML =
+        chip('all', 'Tout', all.length) + chip('unseen', '<span class="material-icons-outlined">visibility_off</span>À voir', unseen) + chip('fav', '<span class="material-icons-outlined">star</span>Favoris', favs)
+        + '<span class="vault-chip-sep"></span>'
+        + cats.map(c => chip('cat:' + c.slug, `${c.emoji} ${escHtml(c.name)}`, c.count, c.slug === VAULT_INBOX ? ' inbox' : '')).join('')
+        + (active ? `<button class="vault-chip edit" onclick="openVaultCat('${escAttr(active)}')"><span class="material-icons-outlined">edit</span>Modifier « ${escHtml(vaultCatName(active))} »</button>` : '');
+    renderVaultGrid();
+}
+
+function renderVaultGrid() {
+    const box = document.getElementById('vaultGrid');
+    if (!box) return;
+    const all = vaultItems();
+    if (!all.length) {
+        box.innerHTML = `<div class="vault-empty card">
+            <span class="vault-empty-ico">🎬</span>
+            <strong>Range ta première vidéo</strong>
+            <p>Copie le lien d'un TikTok, d'un Reel ou d'un Short, colle-le en haut et écris un mot après : <code>musique</code>, <code>motion design</code>… La catégorie se crée toute seule.</p>
+        </div>`;
+        return;
+    }
+    const list = vaultFiltered();
+    // Vue « Tout » sans recherche : une rangée par catégorie, pour s'y retrouver d'un coup d'œil
+    if (vaultFilter === 'all' && !vaultQuery) {
+        const groups = vaultCatList().filter(c => c.count);
+        const inbox = groups.find(g => g.slug === VAULT_INBOX);
+        const ordered = inbox ? [inbox, ...groups.filter(g => g !== inbox)] : groups;
+        box.innerHTML = ordered.map(g => {
+            const items = list.filter(it => vaultItemCat(it) === g.slug);
+            const shown = items.slice(0, 8);
+            return `<section class="vault-group${g.slug === VAULT_INBOX ? ' inbox' : ''}">
+                <header><button class="vault-group-title" onclick="setVaultFilter('cat:${escAttr(g.slug)}')"><span class="vault-group-emoji">${g.emoji}</span>${escHtml(g.name)}<small>${g.count}</small><span class="material-icons-outlined">chevron_right</span></button>
+                ${g.slug === VAULT_INBOX ? '<span class="vault-group-hint">Touche une vidéo pour la ranger</span>' : ''}</header>
+                <div class="vault-row">${shown.map(it => vaultCardHtml(it, false)).join('')}${items.length > shown.length ? `<button class="vault-more" onclick="setVaultFilter('cat:${escAttr(g.slug)}')">+${items.length - shown.length}<small>voir tout</small></button>` : ''}</div>
+            </section>`;
+        }).join('');
+        return;
+    }
+    if (!list.length) {
+        box.innerHTML = `<div class="vault-empty card"><span class="vault-empty-ico">🔎</span><strong>Rien ici</strong><p>${vaultQuery ? `Aucune vidéo ne correspond à « ${escHtml(vaultQuery)} ».` : vaultFilter === 'unseen' ? 'Tout est vu. Bravo !' : vaultFilter === 'fav' ? 'Touche l\'étoile d\'une vidéo pour la mettre en favori.' : 'Cette catégorie est vide.'}</p></div>`;
+        return;
+    }
+    box.innerHTML = `<div class="vault-grid">${list.map(it => vaultCardHtml(it, !vaultFilter.startsWith('cat:'))).join('')}</div>`;
+}
+
+// ---------- Partage depuis le téléphone (Handy installée) ----------
+// manifest.webmanifest -> share_target : Android ouvre /?share_url=…&share_text=…
+function vaultHandleShare() {
+    const q = new URLSearchParams(location.search);
+    if (!q.has('share_url') && !q.has('share_text') && !q.has('share_title')) return;
+    const url = q.get('share_url') || '', text = q.get('share_text') || '', title = q.get('share_title') || '';
+    history.replaceState(null, '', location.pathname + '#vault');
+    const all = [url, text, title].filter(Boolean).join(' ');
+    const links = vaultParse(all);
+    switchView('vault');
+    if (!links.length) { toast("Ce partage ne contient pas de lien vidéo"); return; }
+    // Le texte partagé par TikTok / Instagram est la légende de la vidéo, pas une catégorie.
+    // Si on a écrit un mot court en partageant (ex : « musique »), on le prend.
+    const typed = vaultParse(text).map(p => p.label).find(l => l && l.split(' ').length <= 3);
+    const caption = (text || title).replace(/https?:\/\/\S+/g, '').trim();
+    const res = vaultAddText(links.map(l => l.url + (typed ? ' ' + typed : '')).join('\n'), { via: 'partage', caption, ignoreLabel: !typed });
+    if (res.length === 1 && res[0].cat === VAULT_INBOX) openVaultSheet(res[0].id, true);
+    else toast(`Rangée dans ${res.map(r => vaultCatEmoji(r.cat) + ' ' + vaultCatName(r.cat)).join(', ')}`);
+}
+
+function vaultHelpToggle(force) {
+    const box = document.getElementById('vaultHelp');
+    if (!box) return;
+    const open = typeof force === 'boolean' ? force : box.hidden;
+    box.hidden = !open;
+    try { localStorage.setItem('handy-vault-help', open ? '1' : '0'); } catch (e) {}
+}
+
+// ---------- Branchements ----------
+if (typeof ESC_CLOSERS === 'object') { ESC_CLOSERS.vaultOverlay = 'closeVaultSheet'; ESC_CLOSERS.vaultCatOverlay = 'closeVaultCat'; }
+(function initVault() {
+    const prevHash = typeof openViewFromHash === 'function' ? openViewFromHash : null;
+    openViewFromHash = function () { if (location.hash === '#vault') switchView('vault'); else if (prevHash) prevHash(); };
+    try { if (localStorage.getItem('handy-vault-help') === '0') { const h = document.getElementById('vaultHelp'); if (h) h.hidden = true; } } catch (e) {}
+    window.addEventListener('online', vaultFlush);
+    vaultPreviewInput();
+    // Après main.js (Firebase est démarré par init()) : le vault suit la connexion Google, comme les notes
+    setTimeout(() => {
+        if (typeof firebase !== 'undefined' && firebase.apps && firebase.apps.length && firebase.auth) {
+            firebase.auth().onAuthStateChanged(u => { if (u) { attachVaultSync(); vaultFlush(); } });
+        }
+        vaultHandleShare();
+    }, 0);
+})();

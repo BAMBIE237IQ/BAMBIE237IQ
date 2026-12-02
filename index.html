@@ -28,7 +28,7 @@
     <link rel="stylesheet" href="css/today.css">
     <link rel="stylesheet" href="css/theme.css">
     <link rel="stylesheet" href="css/anim.css">
-    <link rel="stylesheet" href="css/descriptions.css">
+    <link rel="stylesheet" href="css/vault.css">
     <link rel="stylesheet" href="css/notes.css">
     <link rel="stylesheet" href="css/sub-settings.css">
     <link rel="stylesheet" href="css/subs-pc.css">
@@ -92,9 +92,9 @@
                 <span class="material-icons-outlined">sticky_note_2</span>
                 Notes
             </button>
-            <button class="nav-tab" onclick="switchView('descriptions')">
-                <span class="material-icons-outlined">movie</span>
-                Descriptions vidéos
+            <button class="nav-tab" onclick="switchView('vault')">
+                <span class="material-icons-outlined">video_library</span>
+                Reels Vault
             </button>
             <a class="nav-tab app-link" href="/fluent/" title="Ouvrir Fluent90, l'application d'anglais">
                 <span class="material-icons-outlined">translate</span>
@@ -422,13 +422,49 @@
         <div id="notesContent"></div>
     </div>
 
-    <!-- ===== DESCRIPTIONS VIDÉOS ===== -->
-    <div id="descriptionsView" class="view">
+    <!-- ===== REELS VAULT ===== -->
+    <div id="vaultView" class="view">
         <div class="section-header">
-            <h2 class="section-title"><span class="material-icons-outlined">movie</span> Descriptions vidéos</h2>
-            <div class="section-actions" id="descHeadActions"></div>
+            <div>
+                <h2 class="section-title"><span class="material-icons-outlined">video_library</span> Reels Vault</h2>
+                <p class="vault-stats" id="vaultStats"></p>
+            </div>
+            <div class="section-actions">
+                <button class="btn" onclick="vaultHelpToggle()"><span class="material-icons-outlined">smartphone</span> Depuis mon téléphone</button>
+            </div>
         </div>
-        <div id="descContent"></div>
+
+        <div class="vault-help card" id="vaultHelp">
+            <button class="icon-btn vault-help-x" onclick="vaultHelpToggle(false)" aria-label="Masquer"><span class="material-icons-outlined">close</span></button>
+            <strong>Ranger une vidéo sans ouvrir Handy</strong>
+            <div class="vault-help-grid">
+                <div><span class="vh-n">1</span><b>Bouton Partager</b><p>Installe Handy depuis Chrome (menu ⋮ → <i>Installer l'application</i>). Ensuite, sur TikTok, Instagram ou YouTube : <i>Partager → Handy</i>. Tu choisis la catégorie d'un toucher.</p></div>
+                <div><span class="vh-n">2</span><b>Telegram</b><p>Envoie le lien à ton bot Handy, suivi d'un mot : <code>https://… musique</code>. Pour changer la catégorie après coup, réponds au message du bot avec le bon mot.</p></div>
+                <div><span class="vh-n">3</span><b>Ici</b><p>Colle un ou plusieurs liens dans la barre ci-dessous, chacun suivi de sa catégorie. Sans mot, la vidéo va dans 📥 À trier.</p></div>
+            </div>
+        </div>
+
+        <div class="vault-add card">
+            <div class="vault-add-row">
+                <span class="material-icons-outlined vault-add-ico">link</span>
+                <input id="vaultInput" type="text" autocomplete="off" enterkeyhint="done" placeholder="Lien + catégorie, ex : https://… musique" oninput="vaultPreviewInput()" onkeydown="if(event.key==='Enter'){event.preventDefault();vaultSubmit()}">
+                <button class="btn vault-paste" onclick="vaultPaste()"><span class="material-icons-outlined">content_paste</span><span>Coller</span></button>
+                <button class="btn-primary vault-go" onclick="vaultSubmit()"><span class="material-icons-outlined">add</span><span>Ranger</span></button>
+            </div>
+            <div class="vault-preview" id="vaultPreview"></div>
+        </div>
+
+        <div class="vault-tools">
+            <label class="vault-search"><span class="material-icons-outlined">search</span><input type="search" placeholder="Chercher un titre, un compte, une note…" oninput="vaultSearchInput(this)"></label>
+            <select class="vault-sort" onchange="setVaultSort(this.value)" aria-label="Trier">
+                <option value="new">Plus récentes</option>
+                <option value="unseen">À voir d'abord</option>
+                <option value="old">Plus anciennes</option>
+                <option value="title">Titre A → Z</option>
+            </select>
+        </div>
+        <div class="vault-chips" id="vaultChips"></div>
+        <div id="vaultGrid"></div>
     </div>
 
     <!-- ===== CALENDAR VIEW ===== -->
@@ -717,8 +753,8 @@
     <script src="js/auth.js"></script>
     <script src="js/anim.js"></script>
     <script src="js/brands.js"></script>
-    <script src="js/descriptions.js"></script>
     <script src="js/notes.js"></script>
+    <script src="js/vault.js"></script>
     <script src="js/main.js"></script>
 
     <!-- ===== MOBILE BOTTOM NAV ===== -->
@@ -756,6 +792,38 @@
         </div>
     </div>
 
+    <!-- ===== REELS VAULT : fiche d'une vidéo ===== -->
+    <div class="qa-overlay" id="vaultOverlay" onclick="if(event.target===this)closeVaultSheet()">
+        <div class="qa-sheet vault-sheet" role="dialog" aria-modal="true" aria-labelledby="vaultSheetTitle">
+            <div class="qa-head">
+                <span style="width:44px"></span>
+                <h2 id="vaultSheetTitle">Vidéo</h2>
+                <button class="icon-btn" onclick="closeVaultSheet()" aria-label="Fermer"><span class="material-icons-outlined">close</span></button>
+            </div>
+            <div id="vaultSheetBody" class="vault-sheet-body"></div>
+        </div>
+    </div>
+    <div class="qa-overlay" id="vaultCatOverlay" onclick="if(event.target===this)closeVaultCat()">
+        <div class="qa-sheet vault-cat-sheet" role="dialog" aria-modal="true" aria-labelledby="vaultCatTitle">
+            <div class="qa-head">
+                <span style="width:44px"></span>
+                <h2 id="vaultCatTitle">Catégorie</h2>
+                <button class="icon-btn" onclick="closeVaultCat()" aria-label="Fermer"><span class="material-icons-outlined">close</span></button>
+            </div>
+            <div class="vault-cat-form">
+                <input id="vaultCatEmoji" class="qa-input vault-cat-emoji" maxlength="8" aria-label="Emoji">
+                <input id="vaultCatName" class="qa-input" maxlength="40" placeholder="Nom de la catégorie" onkeydown="if(event.key==='Enter')saveVaultCat()">
+            </div>
+            <div class="vault-cat-picks" id="vaultCatPicks"></div>
+            <p class="vault-cat-info"><span id="vaultCatInfo"></span> Donner le nom d'une catégorie existante les fusionne.</p>
+            <button class="qa-save" onclick="saveVaultCat()">Enregistrer</button>
+            <div class="vault-cat-more">
+                <button class="btn" onclick="copyVaultCatLinks()"><span class="material-icons-outlined">content_copy</span> Copier tous les liens</button>
+                <button class="btn danger" id="vaultCatDel" onclick="deleteVaultCat()"><span class="material-icons-outlined">delete</span> Supprimer</button>
+            </div>
+        </div>
+    </div>
+
     <!-- ===== MORE MENU (mobile) ===== -->
     <div class="qa-overlay" id="moreOverlay" onclick="if(event.target===this)closeMoreMenu()">
         <div class="qa-sheet more-sheet" role="dialog" aria-modal="true" aria-labelledby="moreTitle">
@@ -773,7 +841,7 @@
                 <button onclick="closeMoreMenu();switchView('finance2')" data-view="finance2"><span class="material-icons-outlined">account_balance_wallet</span>Finance</button>
                 <button onclick="closeMoreMenu();switchView('calendar')" data-view="calendar"><span class="material-icons-outlined">format_list_bulleted</span>Journal de bord</button>
                 <button onclick="closeMoreMenu();switchView('fitness')" data-view="fitness"><span class="material-icons-outlined">fitness_center</span>Santé</button>
-                <button onclick="closeMoreMenu();switchView('descriptions')" data-view="descriptions"><span class="material-icons-outlined">movie</span>Descriptions vidéos</button>
+                <button onclick="closeMoreMenu();switchView('vault')" data-view="vault"><span class="material-icons-outlined">video_library</span>Reels Vault</button>
                 <button class="more-app more-notes" onclick="closeMoreMenu();switchView('notes')" data-view="notes"><span class="material-icons-outlined">sticky_note_2</span>Notes<small>Carnets, listes, idées, dictée</small></button>
                 <a class="more-app" href="/fluent/"><span class="material-icons-outlined">translate</span>Fluent90<small>Mon appli d'anglais</small><span class="material-icons-outlined more-app-go">open_in_new</span></a>
             </div>

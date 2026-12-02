@@ -9,7 +9,7 @@ const NB_KEY = 'handy-notes', NB_DIRTY_KEY = 'handy-notes-dirty';
 const NOTE_SECTIONS = {
     today: 'Accueil', weekly: 'Task Tracker', monthly: 'Habit Tracker', finance: 'Dashboard',
     subscriptions: 'Abonnements', finance2: 'Finance', calendar: 'Journal de bord', fitness: 'Santé',
-    descriptions: 'Descriptions vidéos'
+    vault: 'Reels Vault'
 };
 const NB_COLORS = { '': 'Aucune', red: '#ff5a66', amber: '#f5b544', green: '#3ddc84', teal: '#2ec4c4', blue: '#5b9dff', violet: '#a37bff', pink: '#ff7ac6' };
 const NB_TRASH_DAYS = 30;
