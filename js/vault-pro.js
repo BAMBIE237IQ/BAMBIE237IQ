@@ -64,7 +64,8 @@ function renderVaultAi() {
             <div><b>${s.none}</b><span>pas encore analysées</span></div>
             ${s.fail ? `<div class="warn"><b>${s.fail}</b><span>impossibles à télécharger</span></div>` : ''}
         </div>
-        ${key && s.none ? `<button class="qa-save" id="vaultAiAllBtn" onclick="vaultAnalyzeAll()">🤖 Ranger les ${s.none} vidéo${s.none > 1 ? 's' : ''} pas encore analysée${s.none > 1 ? 's' : ''}</button>` : ''}
+        ${key && s.none ? `<button class="qa-save" id="vaultAiAllBtn" onclick="vaultAnalyzeAll()"${VBG.running ? ' disabled' : ''}>${VBG.running ? `🤖 En cours en arrière-plan ${VBG.done} / ${VBG.total}…` : `🤖 Ranger les ${s.none} vidéo${s.none > 1 ? 's' : ''} en arrière-plan`}</button>
+        ${key && s.none ? '<p class="vai-foot">Tu peux fermer cette fenêtre et continuer à utiliser Handy : l’analyse tourne toute seule (petite bulle en bas de l’écran). Ton PC, lui, continue même quand Handy est fermé.</p>' : ''}` : ''}
         <p class="vai-foot">Aucun crédit Claude : tout passe par ta clé Gemini. Elle reste dans ta base Handy, que toi seul peux lire. Une catégorie choisie à la main ou par un mot n'est jamais changée par l'IA.</p>`;
 }
 function vaultEditKey() { const r = document.getElementById('vaultKeyRow'); if (r) { r.hidden = false; document.getElementById('vaultKeyInput').focus(); } }
@@ -91,23 +92,72 @@ function vaultRemoveKey() {
     vaultSet('settings/keyOk', null);
     renderVaultAi(); renderVault();
 }
-let vaultAllRunning = false;
-async function vaultAnalyzeAll() {
-    if (vaultAllRunning) return;
-    vaultAllRunning = true;
-    const todo = vaultItems().filter(i => !i.ai).slice(0, 40);
-    const btn = () => document.getElementById('vaultAiAllBtn');
-    let n = 0;
-    for (const it of todo) {
-        n++;
-        if (btn()) btn().textContent = `🤖 Analyse ${n} / ${todo.length}…`;
-        try { await vaultApi('analyze', { id: it.id }); }
-        catch (e) { toast(e.message); if (/quota|clé|Connecte/i.test(e.message)) break; }
+// ---------- Analyse en arrière-plan ----------
+// File d'attente qui continue pendant que tu fais autre chose dans Handy (fenêtre fermée, autre rubrique).
+// Rythme doux pour la limite gratuite de Gemini ; si la limite est atteinte on attend, puis on reprend tout seul.
+const VBG = { queue: [], running: false, done: 0, total: 0, fails: 0, state: '', timer: null };
+function vaultBgChip() {
+    let c = document.getElementById('vaultBgChip');
+    if (!c) {
+        c = document.createElement('div'); c.id = 'vaultBgChip'; c.className = 'vault-bgchip';
+        c.innerHTML = '<span class="vbg-ico">🤖</span><span class="vbg-txt"></span><button type="button" onclick="vaultBgStop()" aria-label="Arrêter">Arrêter</button>';
+        document.body.appendChild(c);
     }
-    vaultAllRunning = false;
-    toast(`🤖 ${n} vidéo${n > 1 ? 's' : ''} rangée${n > 1 ? 's' : ''}`);
-    renderVaultAi(); renderVault();
+    return c;
 }
+function vaultBgShow() {
+    const c = vaultBgChip();
+    if (!VBG.running) { c.classList.remove('show'); return; }
+    c.classList.add('show');
+    c.querySelector('.vbg-txt').textContent = VBG.state || `Analyse en arrière-plan ${VBG.done} / ${VBG.total}`;
+}
+function vaultBgStart(ids) {
+    const have = new Set(VBG.queue);
+    (ids || vaultItems().filter(i => !i.ai && !((i.aiFail || {}).n >= 3)).map(i => i.id)).forEach(id => { if (!have.has(id) && VAULT.items[id] && !VAULT.items[id].ai) VBG.queue.push(id); });
+    VBG.total = VBG.done + VBG.queue.length;
+    if (!VBG.queue.length) { toast('Tout est déjà analysé'); return; }
+    if (!VBG.running) { VBG.running = true; VBG.fails = 0; vaultBgLoop(); toast('🤖 Analyse lancée en arrière-plan : tu peux fermer cette fenêtre'); }
+    vaultBgShow();
+    if (document.getElementById('vaultAiOverlay') && document.getElementById('vaultAiOverlay').classList.contains('active')) renderVaultAi();
+}
+function vaultBgStop() {
+    VBG.queue = []; VBG.running = false; VBG.state = ''; clearTimeout(VBG.timer); vaultBgShow();
+    toast('Analyse arrêtée'); renderVaultAi(); renderVault();
+}
+function vaultBgEnd(msg) {
+    VBG.running = false; VBG.queue = []; VBG.state = ''; vaultBgShow();
+    if (msg) toast(msg);
+    if (document.getElementById('vaultAiBody')) renderVaultAi();
+    renderVault();
+}
+async function vaultBgLoop() {
+    while (VBG.running && VBG.queue.length) {
+        const id = VBG.queue[0];
+        if (!VAULT.items[id] || VAULT.items[id].ai) { VBG.queue.shift(); continue; }
+        VBG.state = `Analyse en arrière-plan ${VBG.done + 1} / ${VBG.total}`; vaultBgShow();
+        try {
+            await vaultApi('analyze', { id });
+            VBG.queue.shift(); VBG.done++; VBG.fails = 0;
+            renderVault();
+            await new Promise(r => VBG.timer = setTimeout(r, 6500));      // ~9 par minute : sous la limite gratuite
+        } catch (e) {
+            const m = e.message || '';
+            if (/Ajoute d'abord|refusée|Connecte/i.test(m)) { vaultBgEnd(m); return; }
+            if (/Quota|quota|429|limit/i.test(m)) {
+                // limite gratuite atteinte : pause d'une minute, puis on reprend (pas de message à chaque fois)
+                for (let s = 70; s > 0 && VBG.running; s--) { VBG.state = `Pause de Gemini… reprise dans ${s} s (${VBG.done} / ${VBG.total} faites)`; vaultBgShow(); await new Promise(r => VBG.timer = setTimeout(r, 1000)); }
+                VBG.fails++;
+                if (VBG.fails >= 5) { vaultBgEnd(`Limite gratuite de Gemini atteinte. ${VBG.done} vidéos rangées, le reste reprendra plus tard.`); return; }
+                continue;
+            }
+            // erreur sur une seule vidéo : on la saute sans bloquer les autres
+            VBG.queue.shift(); VBG.total--;
+        }
+    }
+    if (VBG.running) vaultBgEnd(`🤖 ${VBG.done} vidéo${VBG.done > 1 ? 's' : ''} rangée${VBG.done > 1 ? 's' : ''}`);
+    VBG.done = 0; VBG.total = 0;
+}
+function vaultAnalyzeAll() { vaultBgStart(); }
 
 // ---------- Pose une question à ton vault ----------
 let vaultAskBusy = false;

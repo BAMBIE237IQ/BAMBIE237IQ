@@ -306,7 +306,7 @@ async function vaultApi(action, data = {}) {
     return j;
 }
 function vaultAiError(code) {
-    return ({ nokey: "Ajoute d'abord ta clé Gemini (bouton « Analyse IA »)", badkey: 'Clé Gemini refusée : vérifie-la dans « Analyse IA »', quota: "Quota gratuit de Gemini atteint pour l'instant : réessaie dans un moment" })[code] || code;
+    return ({ nokey: "Ajoute d'abord ta clé Gemini (bouton « Analyse IA »)", badkey: 'Clé Gemini refusée : vérifie-la dans « Analyse IA »', quota: "Gemini est surchargé ou ta limite gratuite est atteinte : réessaie dans une minute" })[code] || code;
 }
 const vaultAiBusy = new Set();
 async function vaultAnalyze(id, manual) {

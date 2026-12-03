@@ -340,3 +340,11 @@
     .vault-sheet-body.inline { display: flex; }
     .vault-sheet-body.inline > .vs-player.tall { position: static; height: 60vh; width: auto; }
 }
+
+/* Bulle d'analyse en arrière-plan */
+.vault-bgchip { position: fixed; z-index: 9000; left: 50%; bottom: 18px; transform: translate(-50%, 20px); display: none; align-items: center; gap: 10px; max-width: calc(100vw - 24px); padding: 9px 10px 9px 14px; border-radius: 999px; background: #1b1b1d; border: 1px solid var(--border-light); box-shadow: 0 8px 30px rgba(0, 0, 0, .55); font-size: 13px; font-weight: 700; color: var(--text-primary); opacity: 0; transition: opacity .2s, transform .2s; }
+.vault-bgchip.show { display: flex; opacity: 1; transform: translate(-50%, 0); }
+.vault-bgchip .vbg-ico { animation: vbgpulse 1.4s ease-in-out infinite; }
+.vault-bgchip button { border: none; border-radius: 999px; padding: 5px 11px; background: var(--bg-elevated); color: var(--text-secondary); font: inherit; font-size: 12px; cursor: pointer; }
+@keyframes vbgpulse { 50% { transform: scale(1.25); } }
+@media (max-width: 768px) { .vault-bgchip { bottom: 82px; } }

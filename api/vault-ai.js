@@ -123,6 +123,6 @@ export default async function handler(req, res) {
     return res.status(400).json({ error: 'action inconnue' });
   } catch (e) {
     const msg = String(e && e.message || e);
-    return res.status(200).json({ error: /API key|API_KEY/i.test(msg) ? 'badkey' : /quota|429|RESOURCE_EXHAUSTED/i.test(msg) ? 'quota' : msg.slice(0, 200) });
+    return res.status(200).json({ error: /API key|API_KEY/i.test(msg) ? 'badkey' : /quota|429|RESOURCE_EXHAUSTED|overloaded|503|UNAVAILABLE|high demand/i.test(msg) ? 'quota' : msg.slice(0, 200) });
   }
 }
