@@ -225,53 +225,34 @@
         <button class="icon-btn" data-close title="Fermer (Échap)">✕</button>
       </div>
       <form id="settingsForm" class="modal-body" autocomplete="off">
+        <div class="set-block addkey">
+          <div class="set-label">Ajouter une clé <small>— de n'importe quel service, le Hub reconnaît le type tout seul</small></div>
+          <div class="key-input">
+            <input type="password" id="addKeyValue" spellcheck="false" placeholder="Colle une clé : AIza… (Gemini), sk-ant-… (Claude), sk-… (OpenAI), gsk_… (Groq), sk-or-… (OpenRouter), BSA… (Brave)…">
+            <button type="button" class="icon-btn" data-reveal="addKeyValue" title="Afficher">👁</button>
+            <button type="button" class="btn btn-primary" id="addKeyBtn">Ajouter</button>
+          </div>
+          <div class="addkey-extra" id="addKeyExtra" hidden>
+            <span id="addKeyMsg">Clé non reconnue. À quel service appartient-elle ?</span>
+            <select id="addKeyProvider"></select>
+            <input type="text" id="addKeyName" spellcheck="false" placeholder="ou un nom : MON_SERVICE_KEY">
+          </div>
+        </div>
+
         <div class="set-block">
-          <div class="set-label">Assistant actif</div>
-          <div class="provider-pick">
-            <label class="provider-opt"><input type="radio" name="provider" value="gemini"><span><b>Gemini</b><small id="geminiModel">gemini-2.5-flash</small></span></label>
-            <label class="provider-opt"><input type="radio" name="provider" value="claude"><span><b>Claude</b><small id="claudeModel">claude-opus-5-5</small></span></label>
-          </div>
+          <div class="set-label">Assistant qui répond</div>
+          <select id="activeProvider" class="set-select"></select>
+          <span class="set-note" id="activeNote"></span>
         </div>
 
-        <div class="set-block key-row" data-key="gemini">
-          <div class="key-head">
-            <span class="dot" id="dotGemini"></span>
-            <span class="set-label">Clé(s) Gemini</span>
-            <span class="key-state" id="stateGemini"></span>
-            <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Obtenir une clé ↗</a>
-          </div>
-          <textarea id="inGemini" rows="2" spellcheck="false" placeholder="Colle une ou plusieurs clés (AIza…), une par ligne. Vide = ne rien changer."></textarea>
-          <label class="clear-opt"><input type="checkbox" id="clearGemini"> Effacer les clés Gemini du fichier .env</label>
-        </div>
+        <div id="providerCards" class="provider-cards"></div>
 
-        <div class="set-block key-row" data-key="anthropic">
-          <div class="key-head">
-            <span class="dot" id="dotAnthropic"></span>
-            <span class="set-label">Clé Claude</span>
-            <span class="key-state" id="stateAnthropic"></span>
-            <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">Obtenir une clé ↗</a>
-          </div>
-          <div class="key-input"><input type="password" id="inAnthropic" spellcheck="false" placeholder="sk-ant-…  (vide = ne rien changer)"><button type="button" class="icon-btn" data-reveal="inAnthropic" title="Afficher">👁</button></div>
-          <label class="clear-opt"><input type="checkbox" id="clearAnthropic"> Effacer la clé Claude du fichier .env</label>
-        </div>
-
-        <div class="set-block key-row" data-key="brave">
-          <div class="key-head">
-            <span class="dot" id="dotBrave"></span>
-            <span class="set-label">Clé Brave Search <small>(facultative)</small></span>
-            <span class="key-state" id="stateBrave"></span>
-            <a href="https://api-dashboard.search.brave.com/app/keys" target="_blank" rel="noopener">Obtenir une clé ↗</a>
-          </div>
-          <div class="key-input"><input type="password" id="inBrave" spellcheck="false" placeholder="BSA…  (vide = ne rien changer)"><button type="button" class="icon-btn" data-reveal="inBrave" title="Afficher">👁</button></div>
-          <label class="clear-opt"><input type="checkbox" id="clearBrave"> Effacer la clé Brave du fichier .env</label>
-        </div>
-
-        <p class="set-note">Les clés sont écrites uniquement dans <code id="envPath">.env</code> sur ce PC, et prises en compte tout de suite (pas besoin de relancer). Le Hub n'affiche jamais une clé en entier.</p>
+        <p class="set-note">Les clés sont écrites uniquement dans <code id="envPath">.env</code> sur ce PC et prises en compte tout de suite (pas besoin de relancer). Le Hub n'affiche jamais une clé en entier. Le modèle « auto » prend le plus récent que le service propose à ta clé.</p>
       </form>
       <div class="modal-foot">
         <button type="button" class="btn btn-ghost" id="openEnvBtn">🗂 Voir le fichier .env</button>
         <span class="spacer"></span>
-        <button type="button" class="btn" data-close>Annuler</button>
+        <button type="button" class="btn" data-close>Fermer</button>
         <button type="submit" form="settingsForm" class="btn btn-primary" id="saveSettingsBtn">Enregistrer</button>
       </div>
     </div>

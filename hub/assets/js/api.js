@@ -17,9 +17,9 @@
   window.HUB_API = BASE;
   window.HUB_IN_HANDY = IN_HANDY;
 
+  var nativeFetch = window.fetch.bind(window);
   if (IN_HANDY) {
     document.documentElement.classList.add("in-handy");
-    var nativeFetch = window.fetch.bind(window);
     window.fetch = function (input, init) {
       if (typeof input === "string" && input.charAt(0) === "/" && input.charAt(1) !== "/") input = BASE + input;
       return nativeFetch(input, init);
@@ -39,7 +39,7 @@
     box.id = "hubOffline";
     box.innerHTML =
       '<div class="hub-offline-card">' +
-        '<h2><span class="hub-offline-dot"></span>Le Hub n\'est pas allumé</h2>' +
+        '<h2 id="hubOfflineTitle"><span class="hub-offline-dot"></span>Le Hub n\'est pas allumé</h2>' +
         (phone
           ? '<p>Le Hub lit les projets qui sont sur ton <b>PC</b> : il s\'utilise dans Handy ouvert sur le PC où il tourne.</p>'
           : '<p>Le Hub lit tes projets directement sur ce PC. Allume-le et il s\'ouvre ici tout seul.</p>') +
@@ -65,6 +65,11 @@
     };
   }
 
+  function nativeProbe() {
+    // no-cors : réussit dès qu'un serveur répond, même sans autorisation CORS
+    return nativeFetch(BASE + "/config", { mode: "no-cors", cache: "no-store" }).then(function () { return true; }, function () { return false; });
+  }
+
   function probe(manual) {
     clearTimeout(timer);
     var st = document.getElementById("hubOfflineState");
@@ -80,10 +85,18 @@
       .catch(function (e) {
         clearTimeout(to);
         showOffline();
-        var s = document.getElementById("hubOfflineState");
-        if (s) s.textContent = (String(e && e.message).indexOf("403") >= 0
-          ? "Le Hub répond mais refuse cette page (origine non autorisée)."
-          : "Pas de réponse de " + BASE + " — nouvel essai toutes les 4 secondes…");
+        // Réponse « opaque » possible = un serveur écoute mais n'envoie pas les autorisations (ancienne version du Hub)
+        nativeProbe().then(function (alive) {
+          var s = document.getElementById("hubOfflineState"), t = document.getElementById("hubOfflineTitle");
+          if (alive) {
+            if (t) t.innerHTML = '<span class="hub-offline-dot"></span>Le Hub tourne, mais en ancienne version';
+            if (s) s.innerHTML = "<b>Ferme la fenêtre noire du Hub puis relance <code>lancer_hub.bat</code></b> : l'ancienne version ne laisse pas Handy lui parler. Réessai automatique toutes les 4 secondes…";
+          } else if (s) {
+            s.textContent = String(e && e.message).indexOf("403") >= 0
+              ? "Le Hub répond mais refuse cette page (origine non autorisée)."
+              : "Pas de réponse de " + BASE + " — nouvel essai toutes les 4 secondes…";
+          }
+        });
         timer = setTimeout(probe, 4000);
       });
   }

@@ -44,15 +44,14 @@
   }
 
   /* ---------- Badge du fournisseur ---------- */
+  function hasKey(cfg) { return cfg.has_key !== undefined ? cfg.has_key : (cfg.provider === "gemini" ? cfg.has_gemini_key : cfg.has_anthropic_key); }
   function showProvider(cfg) {
-    var badge = $("providerBadge");
-    var hasKey = cfg.provider === "gemini" ? cfg.has_gemini_key : cfg.has_anthropic_key;
-    var suffix = (cfg.provider === "gemini" && cfg.gemini_keys_count > 1) ? " (" + cfg.gemini_keys_count + " clés)" : "";
-    badge.textContent = (hasKey ? "● " : "○ ") + (cfg.provider === "gemini" ? "Gemini" : "Claude") + " · " + cfg.model + suffix;
-    badge.className = "pill clickable " + (hasKey ? "ok" : "warn");
-    badge.title = hasKey
-      ? ("Clé API présente" + (cfg.provider === "gemini" && cfg.gemini_keys_count ? " (" + cfg.gemini_keys_count + " clé(s) Gemini)" : "") + " — clic : Paramètres")
-      : "Clé API absente : les réponses afficheront seulement les fichiers trouvés — clic pour ajouter une clé";
+    var badge = $("providerBadge"), ok = hasKey(cfg), n = cfg.keys_count || cfg.gemini_keys_count || 0;
+    var label = cfg.provider_label || (cfg.provider === "gemini" ? "Gemini" : "Claude");
+    badge.textContent = (ok ? "● " : "○ ") + label + " · " + cfg.model + (n > 1 ? " (" + n + " clés)" : "");
+    badge.className = "pill clickable " + (ok ? "ok" : "warn");
+    badge.title = ok ? ("Clé présente" + (n > 1 ? " (" + n + " clés, rotation automatique)" : "") + " — clic : Paramètres / Clés API")
+      : "Aucune clé pour cet assistant : clic pour en ajouter une";
   }
   function refreshConfig() {
     return fetch("/config").then(function (r) { return r.json(); }).then(function (cfg) {
@@ -167,8 +166,7 @@
       pollSync(false);
       openFromHash();
       window.addEventListener("hashchange", openFromHash);
-      var hasKey = cfg.provider === "gemini" ? cfg.has_gemini_key : cfg.has_anthropic_key;
-      if (!hasKey) toast("Aucune clé pour " + (cfg.provider === "gemini" ? "Gemini" : "Claude") + " : clique ⚙ Paramètres / Clés API");
+      if (!hasKey(cfg)) toast("Aucune clé pour " + (cfg.provider_label || cfg.provider) + " : clique ⚙ Paramètres / Clés API");
     }).catch(function () {
       if (!window.HUB_IN_HANDY) toast("Serveur du Hub injoignable : lance lancer_hub.bat", "err");
     });

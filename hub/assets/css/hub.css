@@ -604,3 +604,32 @@ html.in-handy .brand-version { display: none; }
   .topbar { padding: 0 8px; }
   .topbar-status #indexBadge { display: none; }
 }
+
+/* ---------- Paramètres / Clés API : une carte par fournisseur ---------- */
+.addkey { padding: 12px; border: 1px dashed var(--border-strong); border-radius: 14px; background: rgba(229,28,44,.05); }
+.addkey .key-input input { flex: 1; min-width: 0; }
+.addkey-extra { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; font-size: 12.5px; color: var(--warn); }
+.addkey-extra select, .addkey-extra input, .set-select, .pc-model {
+  height: 32px; padding: 0 10px; border-radius: 999px; background: var(--bg-input); border: 1px solid var(--border-strong); color: var(--text); font: inherit; max-width: 100%;
+}
+.set-select { width: 100%; }
+.provider-cards { display: flex; flex-direction: column; gap: 8px; }
+.pc { border: 1px solid var(--border); border-radius: 14px; background: var(--bg); overflow: hidden; }
+.pc.is-set { border-color: rgba(61,220,132,.28); }
+.pc-head { display: flex; align-items: center; gap: 8px; padding: 10px 12px; cursor: pointer; flex-wrap: wrap; }
+.pc-head b { font-size: 13.5px; }
+.pc-head .chev { margin-left: auto; color: var(--text-faint); transition: transform .15s; }
+.pc.open .chev { transform: rotate(180deg); }
+.pc-state { font: 11.5px var(--mono); color: var(--text-faint); }
+.pc-state.ok { color: var(--ok); } .pc-state.bad { color: var(--err); } .pc-state.wait { color: var(--warn); }
+.pc-body { display: none; padding: 0 12px 12px; flex-direction: column; gap: 8px; }
+.pc.open .pc-body { display: flex; }
+.pc-body textarea, .pc-body input[type=text], .pc-body input[type=password] { width: 100%; font: 12.5px var(--mono); }
+.pc-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.pc-row label { font-size: 12px; color: var(--text-dim); }
+.pc-model { min-width: 0; flex: 1; font: 12px var(--mono); }
+.pc-keys { display: flex; flex-direction: column; gap: 4px; font: 12px var(--mono); }
+.pc-key { display: flex; gap: 8px; align-items: center; }
+.pc-key.bad { color: var(--err); } .pc-key.ok { color: var(--ok); }
+.pc-link { font-size: 12px; color: var(--accent); text-decoration: none; }
+.pc-link:hover { text-decoration: underline; }
