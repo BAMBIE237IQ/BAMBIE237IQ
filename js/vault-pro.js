@@ -34,18 +34,19 @@ function renderVaultAi() {
     if (!box) return;
     const st = VAULT.settings || {};
     const key = st.geminiKey || '';
+    const nKeys = key.split(/[\s,;]+/).filter(k => k.trim().length > 10).length;
     const s = vaultAiStats();
     const pc = vaultPcOnline();
     box.innerHTML = `
         <div class="vai-step ${key ? 'done' : ''}">
             <span class="vai-n">${key ? '✓' : '1'}</span>
             <div>
-                <b>Ta clé Google Gemini (gratuite)</b>
-                ${key ? `<p>Clé enregistrée : <code>${escHtml(key.slice(0, 6))}…${escHtml(key.slice(-4))}</code>${st.keyOk ? ` · testée ${vaultAgoShort(st.keyOk)}${st.model ? ' (' + escHtml(st.model) + ')' : ''}` : ''}</p>
-                    <div class="vai-row"><button class="btn" onclick="vaultTestKey()"><span class="material-icons-outlined">check</span> Tester</button><button class="btn" onclick="vaultEditKey()"><span class="material-icons-outlined">edit</span> Changer</button><button class="btn danger" onclick="vaultRemoveKey()"><span class="material-icons-outlined">delete</span> Retirer</button></div>`
-                : `<p>1. Ouvre <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> avec ton compte Google.<br>2. Touche <i>Create API key</i>, puis copie la clé.<br>3. Colle-la ici. C'est gratuit, sans carte bancaire.</p>`}
-                <div class="vai-row" id="vaultKeyRow" ${key ? 'hidden' : ''}>
-                    <input id="vaultKeyInput" class="qa-input" type="password" autocomplete="off" spellcheck="false" placeholder="Colle ta clé Gemini">
+                <b>Tes clés Google Gemini (gratuites)</b>
+                ${key ? `<p>${nKeys > 1 ? `<b>${nKeys} clés</b> enregistrées` : 'Clé enregistrée'}${st.keyOk ? ` · testée ${vaultAgoShort(st.keyOk)}${st.model ? ' (' + escHtml(st.model) + ')' : ''}` : ''}. ${nKeys > 1 ? 'Quand une clé est saturée, Handy passe à la suivante toute seule.' : 'Tu peux en ajouter d’autres (comptes Google différents) pour analyser plus de vidéos par jour.'}</p>
+                    <div class="vai-row"><button class="btn" onclick="vaultTestKey()"><span class="material-icons-outlined">check</span> Tester</button><button class="btn" onclick="vaultEditKey()"><span class="material-icons-outlined">edit</span> ${nKeys > 1 ? 'Changer / ajouter' : 'Ajouter / changer'}</button><button class="btn danger" onclick="vaultRemoveKey()"><span class="material-icons-outlined">delete</span> Tout retirer</button></div>`
+                : `<p>1. Ouvre <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> avec ton compte Google.<br>2. Touche <i>Create API key</i>, puis copie la clé.<br>3. Colle-la ici. C'est gratuit, sans carte bancaire. Tu peux en coller <b>plusieurs</b>, une par ligne.</p>`}
+                <div class="vai-row vai-keyrow" id="vaultKeyRow" ${key ? 'hidden' : ''}>
+                    <textarea id="vaultKeyInput" class="qa-input" rows="${key ? 3 : 2}" autocomplete="off" spellcheck="false" placeholder="Colle ta clé Gemini (ou plusieurs, une par ligne)">${key ? escHtml(key) : ''}</textarea>
                     <button class="btn-primary" onclick="vaultSaveKey()">Enregistrer</button>
                 </div>
             </div>
@@ -63,7 +64,7 @@ function renderVaultAi() {
             <div><b>${s.full}</b><span>écoutées et regardées</span></div>
             <div><b>${s.text}</b><span>rangées d'après le texte</span></div>
             <div><b>${s.none}</b><span>pas encore analysées</span></div>
-            ${s.fail ? `<div class="warn"><b>${s.fail}</b><span>impossibles à télécharger</span></div>` : ''}
+            ${s.fail ? `<div class="warn" title="Vidéo privée, supprimée, ou qui demande une connexion. Elle est quand même rangée d’après son texte."><b>${s.fail}</b><span>non téléchargeables (rangées d’après le texte)</span></div>` : ''}
         </div>
         ${key && s.none ? `<button class="qa-save" id="vaultAiAllBtn" onclick="vaultAnalyzeAll()"${VBG.running ? ' disabled' : ''}>${VBG.running ? `🤖 En cours en arrière-plan ${VBG.done} / ${VBG.total}…` : `🤖 Ranger les ${s.none} vidéo${s.none > 1 ? 's' : ''} en arrière-plan`}</button>
         ${key && s.none ? '<p class="vai-foot">Tu peux fermer cette fenêtre et continuer à utiliser Handy : l’analyse tourne toute seule (petite bulle en bas de l’écran). Ton PC, lui, continue même quand Handy est fermé.</p>' : ''}` : ''}
@@ -103,9 +104,10 @@ function vaultPcAsk() {
 function vaultEditKey() { const r = document.getElementById('vaultKeyRow'); if (r) { r.hidden = false; document.getElementById('vaultKeyInput').focus(); } }
 async function vaultSaveKey() {
     const inp = document.getElementById('vaultKeyInput');
-    // Aucun format imposé : Google donne plusieurs sortes de clés. Le test juste après dit si elle marche.
-    const key = (inp.value || '').trim().replace(/^["'`]+|["'`]+$/g, '').replace(/\s+/g, '');
-    if (key.length < 10) { toast('Colle ta clé Gemini en entier'); inp.focus(); return; }
+    // Une ou plusieurs clés (une par ligne). Aucun format imposé : le test juste après dit lesquelles marchent.
+    const keys = (inp.value || '').split(/[\s,;]+/).map(k => k.replace(/^["'`]+|["'`]+$/g, '').trim()).filter(k => k.length > 10);
+    if (!keys.length) { toast('Colle ta clé Gemini en entier'); inp.focus(); return; }
+    const key = keys.join('\n');
     vaultSet('settings/geminiKey', key);
     inp.value = '';
     renderVaultAi();
@@ -113,8 +115,11 @@ async function vaultSaveKey() {
     await vaultTestKey();
 }
 async function vaultTestKey() {
-    try { const r = await vaultApi('testkey'); toast(r.ok ? `✓ Gemini répond (${r.model})` : 'Gemini a répondu bizarrement, réessaie'); }
-    catch (e) { toast(e.message); }
+    try {
+        const r = await vaultApi('testkey');
+        if (r.keys > 1) toast(r.okCount === r.keys ? `✓ Tes ${r.keys} clés marchent (${r.model})` : r.okCount ? `✓ ${r.okCount} clé(s) sur ${r.keys} marchent — vérifie les autres` : 'Aucune clé ne répond, vérifie-les');
+        else toast(r.ok ? `✓ Gemini répond (${r.model})` : 'Gemini a répondu bizarrement, réessaie');
+    } catch (e) { toast(e.message); }
     renderVaultAi();
     renderVault();
 }

@@ -206,6 +206,10 @@ export async function fbGet(path) { const r = await fetch(`${FB_URL}${path}.json
 export async function fbPut(path, val) { return fetch(`${FB_URL}${path}.json${FB_AUTH}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(val) }); }
 export async function fbPatch(path, val) { return fetch(`${FB_URL}${path}.json${FB_AUTH}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(val) }); }
 
+// Plusieurs clés possibles (une par ligne) : on bascule sur la suivante quand l'une est saturée.
+export function geminiKeyList(v) {
+  return String(v || '').split(/[\s,;]+/).map(k => k.trim()).filter(k => k.length > 10);
+}
 const GEMINI_FALLBACK = ['gemini-flash-latest', 'gemini-2.5-flash', 'gemini-flash-lite-latest'];
 const modelCache = new Map();   // clé -> { at, list }
 // Google retire des modèles de temps en temps : on lui demande la liste de ceux que TA clé peut utiliser.
@@ -228,7 +232,7 @@ async function geminiModels(key) {
   modelCache.set(key, { at: Date.now(), list });
   return list;
 }
-export async function gemini(key, parts, { json = true, maxTokens = 4096 } = {}) {
+async function geminiOne(key, parts, { json = true, maxTokens = 4096 } = {}) {
   let lastErr = '';
   const errs = [];
   for (const model of await geminiModels(key)) {
@@ -254,6 +258,23 @@ export async function gemini(key, parts, { json = true, maxTokens = 4096 } = {})
     if (r.status !== 404 && r.status !== 429 && r.status !== 503) break;
   }
   throw new Error(errs.length > 1 ? errs.join(' | ') : (lastErr || 'Gemini indisponible'));
+}
+
+// Essaie chaque clé à son tour. Quota atteint -> clé suivante. Toutes saturées -> on signale 'quota'.
+export async function gemini(keys, parts, opts = {}) {
+  const list = Array.isArray(keys) ? keys : geminiKeyList(keys);
+  if (!list.length) throw new Error('nokey');
+  let quota = false, lastErr = '';
+  for (let i = 0; i < list.length; i++) {
+    try { const r = await geminiOne(list[i], parts, opts); return { ...r, keyIndex: i }; }
+    catch (e) {
+      const m = String(e && e.message || e); lastErr = m;
+      if (/quota|429|RESOURCE_EXHAUSTED|overloaded|503|UNAVAILABLE|high demand/i.test(m)) { quota = true; continue; }  // clé suivante
+      if (/API key|API_KEY|invalid/i.test(m) && list.length > 1) continue;   // clé fausse parmi d'autres : on tente les suivantes
+      throw e;
+    }
+  }
+  throw new Error(quota ? 'quota' : lastErr || 'Gemini indisponible');
 }
 
 // Prompt d'analyse : catégorie + résumé concret + mots-clés + transcription

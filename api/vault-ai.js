@@ -6,7 +6,7 @@
 //   testkey  : vérifie la clé Gemini
 //   queue / fail : réservés au programme du PC (handy_worker.py), qui télécharge les vidéos
 // Accès : ton compte Google (jeton Firebase de l'app) ou le jeton du PC (reelsVault/settings/workerToken).
-import { fbGet, fbPut, fbPatch, gemini, analysisPrompt, applyAnalysis, FB_URL } from './_vault.js';
+import { fbGet, fbPut, fbPatch, gemini, geminiKeyList, analysisPrompt, applyAnalysis, FB_URL } from './_vault.js';
 
 const APP_URL = 'https://bambie-237-iq.vercel.app';
 
@@ -127,10 +127,16 @@ export default async function handler(req, res) {
     }
     if (action === 'playlist') return res.status(200).json(await playlist(String(body.cat || '')));
     if (action === 'testkey') {
-      if (!settings.geminiKey) return res.status(200).json({ error: 'nokey' });
-      const { text, model } = await gemini(settings.geminiKey, [{ text: 'Réponds juste : OK' }], { json: false, maxTokens: 20 });
-      await fbPatch('reelsVault/settings', { keyOk: Date.now(), model });
-      return res.status(200).json({ ok: /ok/i.test(text), model });
+      const keys = geminiKeyList(settings.geminiKey);
+      if (!keys.length) return res.status(200).json({ error: 'nokey' });
+      // on teste chaque clé séparément pour dire laquelle marche
+      let model = '', okCount = 0; const states = [];
+      for (const k of keys) {
+        try { const r = await gemini([k], [{ text: 'Réponds juste : OK' }], { json: false, maxTokens: 20 }); if (/ok/i.test(r.text)) { okCount++; model = model || r.model; states.push('ok'); } else states.push('bizarre'); }
+        catch (e) { const m = String(e && e.message || e); states.push(/quota/i.test(m) ? 'quota' : 'erreur'); }
+      }
+      await fbPatch('reelsVault/settings', { keyOk: okCount ? Date.now() : null, model });
+      return res.status(200).json({ ok: okCount > 0, model, keys: keys.length, okCount, states });
     }
     if (action === 'reset-fail' && body.id) { await fbPatch(`reelsVault/items/${body.id}`, { aiFail: null, aiSkip: null, ai: null }); return res.status(200).json({ ok: true }); }
     return res.status(400).json({ error: 'action inconnue' });
