@@ -87,7 +87,7 @@ export default async function handler(req, res) {
         if (!settings.geminiKey) return res.status(200).json({ items: [], reason: 'pas de clé Gemini' });
         const items = (await fbGet('reelsVault/items')) || {};
         const todo = Object.entries(items)
-          .filter(([, it]) => it && it.url && !(it.ai && it.ai.level === 'full') && !((it.aiFail || {}).n >= 3) && !it.aiSkip)
+          .filter(([, it]) => it && it.url && !(it.ai && it.ai.level === 'full') && !((it.aiFail || {}).n >= 3 && Date.now() - ((it.aiFail || {}).at || 0) < 3 * 3600e3) && !it.aiSkip)
           .sort((a, b) => (b[1].createdAt || 0) - (a[1].createdAt || 0))
           .map(([id, it]) => ({ id, url: it.url, platform: it.platform }));
         // Mode « seulement quand je demande » : le PC attend le bouton du téléphone

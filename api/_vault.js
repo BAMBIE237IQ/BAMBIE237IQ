@@ -206,10 +206,32 @@ export async function fbGet(path) { const r = await fetch(`${FB_URL}${path}.json
 export async function fbPut(path, val) { return fetch(`${FB_URL}${path}.json${FB_AUTH}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(val) }); }
 export async function fbPatch(path, val) { return fetch(`${FB_URL}${path}.json${FB_AUTH}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(val) }); }
 
-const GEMINI_MODELS = ['gemini-flash-latest', 'gemini-2.5-flash', 'gemini-2.0-flash'];
+const GEMINI_FALLBACK = ['gemini-flash-latest', 'gemini-2.5-flash', 'gemini-flash-lite-latest'];
+const modelCache = new Map();   // clé -> { at, list }
+// Google retire des modèles de temps en temps : on lui demande la liste de ceux que TA clé peut utiliser.
+async function geminiModels(key) {
+  const c = modelCache.get(key);
+  if (c && Date.now() - c.at < 30 * 60000) return c.list;
+  let list = [];
+  try {
+    const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', { headers: { 'x-goog-api-key': key } });
+    const j = await r.json().catch(() => ({}));
+    const ver = n => (n.match(/gemini-(\d+(?:\.\d+)?)/) || [0, 0])[1] * 1;
+    list = (j.models || [])
+      .filter(m => (m.supportedGenerationMethods || []).includes('generateContent'))
+      .map(m => String(m.name || '').replace(/^models\//, ''))
+      .filter(n => /^gemini-[\w.-]*flash/.test(n) && !/(image|tts|live|audio|embed|exp|thinking|robotics|computer|preview-\d{2}-\d{2})/.test(n))
+      .sort((x, y) => (/lite/.test(x) - /lite/.test(y)) || (/latest/.test(y) - /latest/.test(x)) || (ver(y) - ver(x)))
+      .slice(0, 4);
+  } catch (e) { /* on garde la liste de secours */ }
+  list = list.length ? list : GEMINI_FALLBACK;
+  modelCache.set(key, { at: Date.now(), list });
+  return list;
+}
 export async function gemini(key, parts, { json = true, maxTokens = 4096 } = {}) {
   let lastErr = '';
-  for (const model of GEMINI_MODELS) {
+  const errs = [];
+  for (const model of await geminiModels(key)) {
     const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
       // la clé passe dans l'en-tête : marche avec tous les formats de clé Google
       method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
@@ -226,10 +248,12 @@ export async function gemini(key, parts, { json = true, maxTokens = 4096 } = {})
       catch (e) { lastErr = 'réponse illisible'; continue; }
     }
     lastErr = (j.error && j.error.message) || `HTTP ${r.status}`;
+    errs.push(`${model}: ${lastErr.slice(0, 90)}`);
+    if (r.status === 404) modelCache.delete(key);       // modèle retiré : on redemande la liste la prochaine fois
     if (r.status === 400 && /API key/i.test(lastErr)) break;      // clé fausse : inutile d'essayer d'autres modèles
     if (r.status !== 404 && r.status !== 429 && r.status !== 503) break;
   }
-  throw new Error(lastErr || 'Gemini indisponible');
+  throw new Error(errs.length > 1 ? errs.join(' | ') : (lastErr || 'Gemini indisponible'));
 }
 
 // Prompt d'analyse : catégorie + résumé concret + mots-clés + transcription

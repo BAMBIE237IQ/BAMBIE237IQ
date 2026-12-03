@@ -145,7 +145,7 @@ function vaultBgShow() {
 }
 function vaultBgStart(ids) {
     const have = new Set(VBG.queue);
-    (ids || vaultItems().filter(i => !i.ai && !((i.aiFail || {}).n >= 3)).map(i => i.id)).forEach(id => { if (!have.has(id) && VAULT.items[id] && !VAULT.items[id].ai) VBG.queue.push(id); });
+    (ids || vaultItems().filter(i => !i.ai && !((i.aiFail || {}).n >= 3 && Date.now() - ((i.aiFail || {}).at || 0) < 3 * 3600e3)).map(i => i.id)).forEach(id => { if (!have.has(id) && VAULT.items[id] && !VAULT.items[id].ai) VBG.queue.push(id); });
     VBG.total = VBG.done + VBG.queue.length;
     if (!VBG.queue.length) { toast('Tout est déjà analysé'); return; }
     if (!VBG.running) { VBG.running = true; VBG.fails = 0; vaultBgLoop(); toast('🤖 Analyse lancée en arrière-plan : tu peux fermer cette fenêtre'); }
