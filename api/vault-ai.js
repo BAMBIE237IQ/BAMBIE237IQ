@@ -89,8 +89,21 @@ export default async function handler(req, res) {
         const todo = Object.entries(items)
           .filter(([, it]) => it && it.url && !(it.ai && it.ai.level === 'full') && !((it.aiFail || {}).n >= 3) && !it.aiSkip)
           .sort((a, b) => (b[1].createdAt || 0) - (a[1].createdAt || 0))
-          .slice(0, 5).map(([id, it]) => ({ id, url: it.url, platform: it.platform }));
-        return res.status(200).json({ items: todo });
+          .map(([id, it]) => ({ id, url: it.url, platform: it.platform }));
+        // Mode « seulement quand je demande » : le PC attend le bouton du téléphone
+        const asked = (settings.pcRequest && settings.pcRequest.at) || 0;
+        const manual = settings.pcMode === 'manual';
+        const active = !manual || asked > (settings.pcDone || 0);
+        if (!active) {
+          await fbPut('reelsVault/settings/pcStatus', { state: 'wait', left: todo.length, at: Date.now() });
+          return res.status(200).json({ items: [], idle: true });
+        }
+        if (manual && !todo.length) {
+          await fbPatch('reelsVault/settings', { pcDone: Date.now(), pcStatus: { state: 'done', left: 0, at: Date.now() } });
+          return res.status(200).json({ items: [] });
+        }
+        await fbPut('reelsVault/settings/pcStatus', { state: todo.length ? 'work' : 'idle', left: todo.length, at: Date.now() });
+        return res.status(200).json({ items: todo.slice(0, 1) });   // une vidéo à la fois : 3 par minute max
       }
       if (action === 'fail') {
         const cur = (await fbGet(`reelsVault/items/${body.id}/aiFail`)) || { n: 0 };

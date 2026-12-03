@@ -56,6 +56,7 @@ function renderVaultAi() {
                 <b>Ton PC écoute et regarde les vidéos</b>
                 <p>${pc ? `🟢 Le programme tourne sur ton PC (vu ${vaultAgoShort(st.workerSeen)}). Il télécharge chaque vidéo, en tire le son et des images, et les fait analyser par Gemini.`
                     : `⚪ ${st.workerSeen ? `PC éteint ou programme arrêté (vu ${vaultAgoShort(st.workerSeen)}).` : 'Pas encore vu.'} Il démarre tout seul à l'ouverture de ta session Windows. En attendant, l'IA range d'après le titre et la description.`}</p>
+                ${key ? vaultPcControls(st, pc) : ''}
             </div>
         </div>
         <div class="vai-stats">
@@ -67,6 +68,37 @@ function renderVaultAi() {
         ${key && s.none ? `<button class="qa-save" id="vaultAiAllBtn" onclick="vaultAnalyzeAll()"${VBG.running ? ' disabled' : ''}>${VBG.running ? `🤖 En cours en arrière-plan ${VBG.done} / ${VBG.total}…` : `🤖 Ranger les ${s.none} vidéo${s.none > 1 ? 's' : ''} en arrière-plan`}</button>
         ${key && s.none ? '<p class="vai-foot">Tu peux fermer cette fenêtre et continuer à utiliser Handy : l’analyse tourne toute seule (petite bulle en bas de l’écran). Ton PC, lui, continue même quand Handy est fermé.</p>' : ''}` : ''}
         <p class="vai-foot">Aucun crédit Claude : tout passe par ta clé Gemini. Elle reste dans ta base Handy, que toi seul peux lire. Une catégorie choisie à la main ou par un mot n'est jamais changée par l'IA.</p>`;
+}
+// Commande du PC à distance (marche depuis le téléphone : la demande passe par ta base Handy)
+function vaultPcControls(st, pc) {
+    const manual = st.pcMode === 'manual';
+    const ps = st.pcStatus || {};
+    const asked = (st.pcRequest || {}).at || 0, waiting = asked > (st.pcDone || 0);
+    const live = ps.at && Date.now() - ps.at < 5 * 60000;
+    let line = '';
+    if (waiting) line = `⏳ Demande envoyée ${vaultAgoShort(asked)}. ${pc ? 'Le PC la prend dans la minute.' : 'Le PC est éteint : il s’y mettra à son prochain démarrage.'}`;
+    else if (live && ps.state === 'work') line = `🟢 Le PC analyse… il reste ${ps.left} vidéo${ps.left > 1 ? 's' : ''}.`;
+    else if (live && ps.state === 'wait') line = `⏸️ Le PC attend ton signal (${ps.left} vidéo${ps.left > 1 ? 's' : ''} à analyser).`;
+    else if (ps.state === 'done') line = `✓ Le PC a tout analysé ${vaultAgoShort(ps.at)}.`;
+    return `<div class="vai-pc">
+        <div class="vai-seg" role="group" aria-label="Quand le PC analyse">
+            <button class="${manual ? '' : 'on'}" onclick="vaultPcMode('auto')">Tout seul</button>
+            <button class="${manual ? 'on' : ''}" onclick="vaultPcMode('manual')">Quand je demande</button>
+        </div>
+        <button class="btn-primary vai-pcgo" onclick="vaultPcAsk()"${waiting ? ' disabled' : ''}><span class="material-icons-outlined">send</span> ${waiting ? 'Demande envoyée' : 'Demander au PC d’analyser maintenant'}</button>
+        <p class="vai-pcline">${line || (manual ? 'Le PC ne travaille que quand tu appuies sur le bouton.' : 'Le PC analyse tout seul, 3 vidéos par minute au maximum.')}</p>
+    </div>`;
+}
+function vaultPcMode(m) {
+    vaultSet('settings/pcMode', m === 'manual' ? 'manual' : 'auto');
+    toast(m === 'manual' ? 'Le PC attendra ton signal' : 'Le PC analyse tout seul');
+    renderVaultAi();
+}
+function vaultPcAsk() {
+    // la demande est écrite dans Firebase ; le PC la lit à son prochain passage (moins d'une minute)
+    vaultSet('settings/pcRequest', { at: Date.now() });
+    toast('📡 Demande envoyée au PC');
+    renderVaultAi();
 }
 function vaultEditKey() { const r = document.getElementById('vaultKeyRow'); if (r) { r.hidden = false; document.getElementById('vaultKeyInput').focus(); } }
 async function vaultSaveKey() {
@@ -139,7 +171,7 @@ async function vaultBgLoop() {
             await vaultApi('analyze', { id });
             VBG.queue.shift(); VBG.done++; VBG.fails = 0;
             renderVault();
-            await new Promise(r => VBG.timer = setTimeout(r, 6500));      // ~9 par minute : sous la limite gratuite
+            await new Promise(r => VBG.timer = setTimeout(r, 20000));     // 3 par minute : très sous la limite gratuite
         } catch (e) {
             const m = e.message || '';
             if (/Ajoute d'abord|refusée|Connecte/i.test(m)) { vaultBgEnd(m); return; }
