@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Démo tactile — Hub</title>
+<style>
+  :root { --c: #5b6cff; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.45 -apple-system, system-ui, "Segoe UI", Roboto, sans-serif; background: #f4f5fb; color: #1b1d29; }
+  header { position: sticky; top: 0; z-index: 3; background: rgba(255,255,255,.92); backdrop-filter: blur(10px); padding: 12px 16px; border-bottom: 1px solid #e3e5ef; }
+  header h1 { margin: 0; font-size: 18px; }
+  header small { color: #666c82; }
+  section { padding: 14px 16px; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .6px; color: #666c82; margin: 6px 0 10px; }
+  .env { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .env div { background: #fff; border-radius: 12px; padding: 10px 12px; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
+  .env b { display: block; font-size: 18px; }
+  .ok { color: #13a86b; } .ko { color: #d2394b; }
+
+  /* Carrousel piloté par touch events (preventDefault) */
+  .carousel { position: relative; overflow: hidden; border-radius: 18px; height: 180px; touch-action: pan-y; }
+  .track { display: flex; height: 100%; transition: transform .3s ease; }
+  .slide { flex: 0 0 100%; display: grid; place-items: center; color: #fff; font-size: 26px; font-weight: 700; }
+  .dots { display: flex; gap: 6px; justify-content: center; margin-top: 10px; }
+  .dots span { width: 7px; height: 7px; border-radius: 50%; background: #c8cbe0; }
+  .dots span.on { background: var(--c); width: 20px; border-radius: 4px; }
+
+  /* Rangée défilante horizontale (scroll natif) */
+  .row { display: flex; gap: 10px; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 6px; }
+  .card { flex: 0 0 140px; height: 100px; border-radius: 14px; background: #fff; scroll-snap-align: start; box-shadow: 0 1px 3px rgba(0,0,0,.08); display: grid; place-items: center; font-weight: 600; }
+
+  .tap { width: 100%; padding: 14px; border: none; border-radius: 14px; background: var(--c); color: #fff; font-size: 16px; font-weight: 600; }
+  .tap:active { filter: brightness(.9); }
+  input { width: 100%; padding: 12px 14px; border-radius: 12px; border: 1px solid #d5d8e6; font-size: 16px; margin-top: 10px; }
+  .log { font: 12px ui-monospace, Consolas, monospace; background: #1b1d29; color: #b9c2ff; padding: 10px 12px; border-radius: 12px; min-height: 64px; white-space: pre-wrap; }
+  ul { list-style: none; margin: 0; padding: 0; background: #fff; border-radius: 14px; overflow: hidden; }
+  li { padding: 14px 16px; border-bottom: 1px solid #eef0f6; }
+  li:last-child { border: 0; }
+</style>
+</head>
+<body>
+<header><h1>Démo tactile</h1><small>Glisse pour défiler, tape pour cliquer</small></header>
+
+<section>
+  <h2>Environnement détecté</h2>
+  <div class="env">
+    <div>maxTouchPoints<b id="mtp">?</b></div>
+    <div>pointer: coarse<b id="coarse">?</b></div>
+    <div>ontouchstart<b id="ots">?</b></div>
+    <div>Largeur écran<b id="vw">?</b></div>
+  </div>
+</section>
+
+<section>
+  <h2>Carrousel (touchstart / touchmove / touchend)</h2>
+  <div class="carousel" id="carousel">
+    <div class="track" id="track">
+      <div class="slide" style="background:#5b6cff">1 · Swipe ←</div>
+      <div class="slide" style="background:#ff7a59">2</div>
+      <div class="slide" style="background:#13a86b">3</div>
+      <div class="slide" style="background:#a24bd6">4 · Fin</div>
+    </div>
+  </div>
+  <div class="dots" id="dots"></div>
+</section>
+
+<section>
+  <h2>Rangée horizontale (défilement natif + snap)</h2>
+  <div class="row"><div class="card">A</div><div class="card">B</div><div class="card">C</div><div class="card">D</div><div class="card">E</div><div class="card">F</div></div>
+</section>
+
+<section>
+  <h2>Tap & saisie</h2>
+  <button class="tap" id="tapBtn">Taper ici (0)</button>
+  <input placeholder="Champ texte : il reste sélectionnable">
+</section>
+
+<section>
+  <h2>Journal des événements</h2>
+  <div class="log" id="log">—</div>
+</section>
+
+<section>
+  <h2>Liste longue (inertie)</h2>
+  <ul id="list"></ul>
+</section>
+
+<script>
+  var $ = function (id) { return document.getElementById(id); };
+  function yes(b) { return '<span class="' + (b ? "ok" : "ko") + '">' + (b ? "oui" : "non") + "</span>"; }
+  $("mtp").textContent = navigator.maxTouchPoints;
+  $("coarse").innerHTML = yes(matchMedia("(pointer: coarse)").matches);
+  $("ots").innerHTML = yes("ontouchstart" in window);
+  $("vw").textContent = window.innerWidth + " px";
+
+  var lines = [];
+  function log(msg) { lines.unshift(msg); lines = lines.slice(0, 5); $("log").textContent = lines.join("\n"); }
+
+  // Carrousel
+  var track = $("track"), n = track.children.length, cur = 0, x0 = null, dx = 0;
+  for (var i = 0; i < n; i++) $("dots").appendChild(document.createElement("span"));
+  function show() {
+    track.style.transform = "translateX(" + (-cur * 100) + "%)";
+    Array.prototype.forEach.call($("dots").children, function (d, i) { d.className = i === cur ? "on" : ""; });
+  }
+  show();
+  var car = $("carousel");
+  car.addEventListener("touchstart", function (e) { x0 = e.touches[0].clientX; dx = 0; track.style.transition = "none"; log("touchstart x=" + Math.round(x0)); }, { passive: true });
+  car.addEventListener("touchmove", function (e) {
+    if (x0 === null) return;
+    dx = e.touches[0].clientX - x0;
+    e.preventDefault(); // le carrousel gère le geste lui-même
+    track.style.transform = "translateX(calc(" + (-cur * 100) + "% + " + dx + "px))";
+  }, { passive: false });
+  car.addEventListener("touchend", function (e) {
+    track.style.transition = "";
+    if (Math.abs(dx) > 50) cur = Math.max(0, Math.min(n - 1, cur + (dx < 0 ? 1 : -1)));
+    log("touchend dx=" + Math.round(dx) + " → slide " + (cur + 1));
+    x0 = null; show();
+  });
+
+  var taps = 0;
+  $("tapBtn").addEventListener("click", function () { taps++; this.textContent = "Taper ici (" + taps + ")"; log("click #" + taps); });
+
+  var ul = $("list");
+  for (var k = 1; k <= 60; k++) { var li = document.createElement("li"); li.textContent = "Élément " + k; ul.appendChild(li); }
+</script>
+</body>
+</html>

@@ -16,6 +16,7 @@ function switchView(v) {
     document.querySelectorAll('.more-list button').forEach(b => b.classList.toggle('active', b.dataset.view === v));
 
     S.currentView = v;
+    document.body.classList.toggle('hub-full', v === 'hub');
     if (v === 'finance') S.activeLedger = 'dashboard';
     else if (v === 'finance2') S.activeLedger = 'finance2';
     

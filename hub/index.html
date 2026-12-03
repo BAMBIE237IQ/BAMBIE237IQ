@@ -1,0 +1,317 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hub Projets IA</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+  <link rel="stylesheet" href="assets/css/hub.css">
+  <meta name="theme-color" content="#0b0b0b">
+</head>
+<body>
+  <!-- ======================= BARRE DU HAUT ======================= -->
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-logo">◆</span>
+      <span class="brand-name">Hub Projets IA</span>
+      <span class="brand-version">V2</span>
+    </div>
+    <nav class="topbar-actions" aria-label="Raccourcis">
+      <button class="top-btn" id="openDocsBtn" title="Parcourir Docs_MD (Ctrl+D)"><span>📂</span> <span class="lbl">Docs_MD</span></button>
+      <button class="top-btn top-btn-reindex" id="reindexAllBtn" title="Tout ré-indexer : recopie tous les projets puis met à jour l'index de l'IA (Ctrl+Shift+I)"><span class="ico">⟳</span> <span class="lbl">Tout ré-indexer</span></button>
+      <button class="top-btn" id="syncBtn" title="Recopier tous les projets dans projets/ et Docs_MD/ (scripts/sync_et_extract_md.py)"><span class="ico">⇅</span> <span class="lbl">Copier les projets</span></button>
+      <button class="top-btn" id="openFolderBtn" title="Ouvrir le dossier du Hub dans l'Explorateur"><span>🗂</span> <span class="lbl">Dossier</span></button>
+      <button class="top-btn" id="shortcutsBtn" title="Raccourcis clavier (?)"><span>⌨</span> <span class="lbl">Raccourcis</span></button>
+      <button class="top-btn top-btn-accent" id="settingsBtn" title="Paramètres / Clés API (Ctrl+,)"><span>⚙</span> <span class="lbl">Paramètres / Clés API</span></button>
+    </nav>
+    <div class="topbar-status">
+      <span id="providerBadge" class="pill" title="Fournisseur LLM (LLM_PROVIDER dans .env)">…</span>
+      <span id="indexBadge" class="pill pill-muted" title="État de l'index">Index : …</span>
+    </div>
+  </header>
+
+  <main class="workspace" id="workspace">
+    <!-- ======================= COLONNE GAUCHE : ASSISTANT / DOCS ======================= -->
+    <section class="pane pane-chat" id="paneChat" aria-label="Assistant IA">
+      <div class="pane-tabs" role="tablist">
+        <button class="pane-tab active" id="tabChat" role="tab" aria-selected="true">💬 Assistant</button>
+        <button class="pane-tab" id="tabDocs" role="tab" aria-selected="false">📂 Docs_MD <span class="tab-count" id="docsCount"></span></button>
+      </div>
+
+      <!-- ---------- Assistant ---------- -->
+      <div class="pane-body" id="chatBody">
+        <div class="chat-controls">
+          <label class="field">
+            <span class="field-label">Cible</span>
+            <select id="targetSelect"></select>
+          </label>
+          <div class="chat-actions">
+            <button id="reindexBtn" class="btn" title="Ré-indexer le code (seuls les fichiers modifiés sont ré-encodés)">
+              <span class="ico">⟳</span> Ré-indexer le code
+            </button>
+            <label class="switch" title="Ajoute 5 résultats web condensés au contexte (BRAVE_API_KEY)">
+              <input type="checkbox" id="braveToggle">
+              <span class="switch-track"><span class="switch-thumb"></span></span>
+              <span class="switch-label">Brave Search 🌐</span>
+            </label>
+            <button id="newChatBtn" class="btn btn-ghost" title="Nouvelle conversation (Ctrl+Alt+N)">＋ Nouveau</button>
+          </div>
+          <div class="quick-prompts" id="quickPrompts">
+            <button class="chip" data-target="__self__" data-prompt="Comment fonctionne ce Hub ? Explique l'architecture backend et frontend et le trajet d'une question.">Comment fonctionne ce Hub ?</button>
+            <button class="chip" data-prompt="Trouve un bug probable dans ce code et propose un correctif précis.">🐞 Trouver un bug</button>
+            <button class="chip" data-prompt="Quels fichiers dois-je modifier pour ajouter une nouvelle fonctionnalité ? Liste-les avec leur rôle.">Où modifier ?</button>
+            <button class="chip" data-prompt="Résume ce projet en 10 lignes : but, technologies, fichiers principaux, comment le lancer.">📝 Résumer le projet</button>
+            <button class="chip" data-prompt="Liste les failles de sécurité possibles (clés exposées, entrées non vérifiées, XSS) avec le fichier et la ligne.">🔒 Sécurité</button>
+            <button class="chip" data-prompt="Propose 5 améliorations concrètes de l'interface mobile de ce projet, avec le fichier CSS ou HTML à modifier.">📱 Améliorer le mobile</button>
+          </div>
+          <div class="index-progress" id="indexProgress" hidden>
+            <div class="index-progress-bar"><span id="indexProgressFill"></span></div>
+            <span id="indexProgressText">Indexation…</span>
+          </div>
+          <div class="index-progress" id="syncProgress" hidden>
+            <div class="index-progress-bar indeterminate"><span></span></div>
+            <span id="syncProgressText">Copie des projets…</span>
+          </div>
+        </div>
+
+        <div class="messages" id="messages" aria-live="polite">
+          <div class="empty-state" id="emptyState">
+            <div class="empty-icon">◆</div>
+            <h2>Pose une question sur ton code</h2>
+            <p>Le Hub lit seulement les <strong>6 blocs</strong> les plus utiles de l'index local, puis interroge le modèle. Tu vois les fichiers lus et les tokens consommés sous chaque réponse.</p>
+          </div>
+        </div>
+
+        <footer class="composer">
+          <div class="token-gauge" id="tokenGauge" title="Tokens consommés dans cette conversation">
+            <div class="token-gauge-bar"><span id="tokenGaugeFill"></span></div>
+            <span class="token-gauge-text"><span id="tokenSession">0</span> tokens · <span id="tokenLast">—</span></span>
+          </div>
+          <form id="askForm" class="composer-form">
+            <textarea id="questionInput" rows="2" placeholder="Ta question…  (Entrée = envoyer · Maj+Entrée = nouvelle ligne)" required></textarea>
+            <button type="submit" id="sendBtn" class="btn btn-primary" title="Envoyer">Envoyer ➤</button>
+          </form>
+        </footer>
+      </div>
+
+      <!-- ---------- Docs_MD ---------- -->
+      <div class="pane-body" id="docsBody" hidden>
+        <div class="docs-toolbar">
+          <input type="text" id="docsFilter" placeholder="Filtrer les projets ou fichiers…" spellcheck="false">
+          <button class="btn" id="docsRefresh" title="Relire Docs_MD">⟳</button>
+          <button class="btn" id="docsOpenFolder" title="Ouvrir Docs_MD dans l'Explorateur">🗂 Ouvrir</button>
+        </div>
+        <div class="docs-split">
+          <div class="docs-list" id="docsList"><p class="muted docs-empty">Chargement…</p></div>
+          <div class="docs-viewer" id="docsViewer" hidden>
+            <div class="docs-viewer-head">
+              <button class="icon-btn" id="docsBack" title="Retour à la liste">←</button>
+              <span class="docs-viewer-title" id="docsViewerTitle"></span>
+              <button class="btn btn-sm" id="docsCopy" title="Copier tout le fichier">Copier</button>
+              <button class="btn btn-sm" id="docsAsk" title="Poser une question sur ce projet dans l'assistant">Demander à l'IA</button>
+            </div>
+            <div class="docs-viewer-body md" id="docsViewerBody"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================= SÉPARATEUR ======================= -->
+    <div class="resizer" id="resizer" role="separator" aria-orientation="vertical" aria-label="Redimensionner (double-clic : taille par défaut)" tabindex="0"><span class="resizer-grip"></span></div>
+
+    <!-- ======================= COLONNE DROITE : NAVIGATEUR ======================= -->
+    <section class="pane pane-browser" id="paneBrowser" aria-label="Navigateur intégré">
+      <div class="browser-toolbar">
+        <div class="nav-buttons">
+          <button class="icon-btn" id="backBtn" title="Précédent">←</button>
+          <button class="icon-btn" id="fwdBtn" title="Suivant">→</button>
+          <button class="icon-btn" id="reloadBtn" title="Recharger">⟳</button>
+        </div>
+        <form class="url-form" id="urlForm">
+          <input id="urlInput" type="text" spellcheck="false" autocomplete="off" placeholder="localhost:5173 ou https://…  (Ctrl+L)">
+        </form>
+        <button class="icon-btn" id="openExternalBtn" title="Ouvrir cette page dans un vrai onglet">↗</button>
+        <div class="mode-toggle" role="group" aria-label="Mode d'affichage">
+          <button class="seg" id="modeDesktop" data-mode="desktop">🖥 Bureau</button>
+          <button class="seg" id="modeMobile" data-mode="mobile">📱 Mobile</button>
+        </div>
+      </div>
+      <div class="browser-subbar">
+        <div class="url-shortcuts">
+          <button class="chip chip-sm" data-url="http://localhost:3000">:3000</button>
+          <button class="chip chip-sm" data-url="http://localhost:5173">:5173</button>
+          <button class="chip chip-sm" data-url="http://localhost:5190" title="Handy Tracker en local">:5190</button>
+          <button class="chip chip-sm" data-url="http://localhost:8787">:8787</button>
+          <button class="chip chip-sm" data-url="https://bambie-237-iq.vercel.app" title="Handy Tracker en ligne">Handy</button>
+          <button class="chip chip-sm" data-url="__demo__" title="Page de test du mode tactile">Démo tactile</button>
+        </div>
+        <div class="device-controls" id="deviceControls">
+          <select id="deviceSelect" title="Appareil">
+            <optgroup label="Téléphones">
+              <option value="iphone18promax">iPhone 18 Pro Max · 440×956</option>
+              <option value="iphone15pro">iPhone 15 Pro · 393×852</option>
+              <option value="galaxys24ultra">Galaxy S24 Ultra · 384×824</option>
+              <option value="galaxys24">Galaxy S24 · 360×780</option>
+            </optgroup>
+            <optgroup label="Tablettes">
+              <option value="ipadmini">iPad Mini · 768×1024</option>
+              <option value="ipadpro11">iPad Pro 11" · 834×1194</option>
+              <option value="galaxytabs9">Galaxy Tab S9 · 800×1280</option>
+              <option value="galaxytabs9ultra">Galaxy Tab S9 Ultra · 924×1480</option>
+            </optgroup>
+          </select>
+          <button class="icon-btn" id="rotateBtn" title="Rotation Portrait / Paysage (Ctrl+Shift+R)">⤾</button>
+          <button class="chip chip-sm" id="fitBtn" title="Ajuster l'appareil à la hauteur de l'écran">Ajuster</button>
+          <label class="zoom" title="Zoom">
+            <input type="range" id="zoomRange" min="30" max="100" step="5" value="80">
+            <span id="zoomValue">80%</span>
+          </label>
+          <label class="switch switch-sm" title="Souris = doigt (événements tactiles)">
+            <input type="checkbox" id="touchToggle" checked>
+            <span class="switch-track"><span class="switch-thumb"></span></span>
+            <span class="switch-label">Doigt</span>
+          </label>
+        </div>
+      </div>
+
+      <div class="browser-stage" id="browserStage">
+        <!-- Mode bureau -->
+        <div class="desktop-frame" id="desktopFrame"></div>
+
+        <!-- Mode mobile : coque réaliste -->
+        <div class="device-scaler" id="deviceScaler">
+          <div class="device" id="device" data-device="iphone15pro" data-shell="iphone" data-orientation="portrait">
+            <div class="hw-buttons" id="hwButtons"></div>
+            <div class="device-screen" id="deviceScreen">
+              <div class="status-bar" id="statusBar">
+                <span class="sb-time" id="sbTime">9:41</span>
+                <span class="sb-icons">
+                  <svg class="sb-signal" viewBox="0 0 18 12" aria-hidden="true"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5.5" width="3" height="6.5" rx="1"/><rect x="10" y="3" width="3" height="9" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/></svg>
+                  <svg class="sb-wifi" viewBox="0 0 16 12" aria-hidden="true"><path d="M8 11.5 5.6 9a3.4 3.4 0 0 1 4.8 0L8 11.5Zm-4.2-4.3L2.2 5.6a8.2 8.2 0 0 1 11.6 0l-1.6 1.6a5.9 5.9 0 0 0-8.4 0ZM.6 4 0 3.4a11.3 11.3 0 0 1 16 0l-.6.6-.9.9a10 10 0 0 0-13 0Z"/></svg>
+                  <span class="sb-pct" id="sbPct">82</span>
+                  <span class="sb-battery"><span class="sb-battery-level" id="sbBattery"></span></span>
+                </span>
+              </div>
+              <div class="island" aria-hidden="true"></div>
+              <div class="punch-hole" aria-hidden="true"></div>
+              <div class="screen-viewport" id="screenViewport"></div>
+              <div class="home-indicator" aria-hidden="true"></div>
+              <div class="android-nav" aria-hidden="true"><span>⦀</span><span>◯</span><span>‹</span></div>
+            </div>
+            <span class="bezel-cam" aria-hidden="true"></span>
+          </div>
+        </div>
+
+        <!-- iframe unique, déplacée entre bureau et mobile -->
+        <iframe id="browserFrame" title="Navigateur intégré" referrerpolicy="no-referrer"
+                allow="clipboard-read; clipboard-write; fullscreen; geolocation"></iframe>
+
+        <div class="browser-empty" id="browserEmpty">
+          <div class="empty-icon">🌐</div>
+          <p>Ouvre ton appli locale : <strong>:3000</strong>, <strong>:5173</strong>, <strong>:8787</strong><br>ou tape une adresse ci-dessus.</p>
+          <p class="muted">Essaie « Démo tactile » en mode Mobile pour tester le doigt.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ======================= MODALE : PARAMÈTRES / CLÉS API ======================= -->
+  <div class="modal-backdrop" id="settingsModal" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+      <div class="modal-head">
+        <h2 id="settingsTitle">⚙ Paramètres / Clés API</h2>
+        <button class="icon-btn" data-close title="Fermer (Échap)">✕</button>
+      </div>
+      <form id="settingsForm" class="modal-body" autocomplete="off">
+        <div class="set-block">
+          <div class="set-label">Assistant actif</div>
+          <div class="provider-pick">
+            <label class="provider-opt"><input type="radio" name="provider" value="gemini"><span><b>Gemini</b><small id="geminiModel">gemini-2.5-flash</small></span></label>
+            <label class="provider-opt"><input type="radio" name="provider" value="claude"><span><b>Claude</b><small id="claudeModel">claude-opus-5-5</small></span></label>
+          </div>
+        </div>
+
+        <div class="set-block key-row" data-key="gemini">
+          <div class="key-head">
+            <span class="dot" id="dotGemini"></span>
+            <span class="set-label">Clé(s) Gemini</span>
+            <span class="key-state" id="stateGemini"></span>
+            <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Obtenir une clé ↗</a>
+          </div>
+          <textarea id="inGemini" rows="2" spellcheck="false" placeholder="Colle une ou plusieurs clés (AIza…), une par ligne. Vide = ne rien changer."></textarea>
+          <label class="clear-opt"><input type="checkbox" id="clearGemini"> Effacer les clés Gemini du fichier .env</label>
+        </div>
+
+        <div class="set-block key-row" data-key="anthropic">
+          <div class="key-head">
+            <span class="dot" id="dotAnthropic"></span>
+            <span class="set-label">Clé Claude</span>
+            <span class="key-state" id="stateAnthropic"></span>
+            <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">Obtenir une clé ↗</a>
+          </div>
+          <div class="key-input"><input type="password" id="inAnthropic" spellcheck="false" placeholder="sk-ant-…  (vide = ne rien changer)"><button type="button" class="icon-btn" data-reveal="inAnthropic" title="Afficher">👁</button></div>
+          <label class="clear-opt"><input type="checkbox" id="clearAnthropic"> Effacer la clé Claude du fichier .env</label>
+        </div>
+
+        <div class="set-block key-row" data-key="brave">
+          <div class="key-head">
+            <span class="dot" id="dotBrave"></span>
+            <span class="set-label">Clé Brave Search <small>(facultative)</small></span>
+            <span class="key-state" id="stateBrave"></span>
+            <a href="https://api-dashboard.search.brave.com/app/keys" target="_blank" rel="noopener">Obtenir une clé ↗</a>
+          </div>
+          <div class="key-input"><input type="password" id="inBrave" spellcheck="false" placeholder="BSA…  (vide = ne rien changer)"><button type="button" class="icon-btn" data-reveal="inBrave" title="Afficher">👁</button></div>
+          <label class="clear-opt"><input type="checkbox" id="clearBrave"> Effacer la clé Brave du fichier .env</label>
+        </div>
+
+        <p class="set-note">Les clés sont écrites uniquement dans <code id="envPath">.env</code> sur ce PC, et prises en compte tout de suite (pas besoin de relancer). Le Hub n'affiche jamais une clé en entier.</p>
+      </form>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-ghost" id="openEnvBtn">🗂 Voir le fichier .env</button>
+        <span class="spacer"></span>
+        <button type="button" class="btn" data-close>Annuler</button>
+        <button type="submit" form="settingsForm" class="btn btn-primary" id="saveSettingsBtn">Enregistrer</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================= MODALE : RACCOURCIS ======================= -->
+  <div class="modal-backdrop" id="shortcutsModal" hidden>
+    <div class="modal modal-sm" role="dialog" aria-modal="true" aria-labelledby="shortcutsTitle">
+      <div class="modal-head">
+        <h2 id="shortcutsTitle">⌨ Raccourcis clavier</h2>
+        <button class="icon-btn" data-close title="Fermer (Échap)">✕</button>
+      </div>
+      <div class="modal-body">
+        <table class="kbd-table">
+          <tr><td><kbd>Ctrl</kbd> <kbd>K</kbd></td><td>Écrire une question</td></tr>
+          <tr><td><kbd>Ctrl</kbd> <kbd>L</kbd></td><td>Barre d'adresse du navigateur</td></tr>
+          <tr><td><kbd>Ctrl</kbd> <kbd>D</kbd></td><td>Ouvrir / fermer Docs_MD</td></tr>
+          <tr><td><kbd>Ctrl</kbd> <kbd>,</kbd></td><td>Paramètres / Clés API</td></tr>
+          <tr><td><kbd>Ctrl</kbd> <kbd>Maj</kbd> <kbd>M</kbd></td><td>Bureau ⇄ Mobile</td></tr>
+          <tr><td><kbd>Ctrl</kbd> <kbd>Maj</kbd> <kbd>R</kbd></td><td>Rotation portrait / paysage</td></tr>
+          <tr><td><kbd>Ctrl</kbd> <kbd>Maj</kbd> <kbd>I</kbd></td><td>Tout ré-indexer (copie + index de tous les projets)</td></tr>
+          <tr><td><kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>N</kbd></td><td>Nouvelle conversation</td></tr>
+          <tr><td><kbd>?</kbd></td><td>Cette aide</td></tr>
+          <tr><td><kbd>Échap</kbd></td><td>Fermer une fenêtre</td></tr>
+        </table>
+        <p class="set-note">Barre centrale : glisse-la pour changer la largeur des colonnes, double-clic pour revenir à la taille par défaut.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast-host" id="toastHost" aria-live="polite"></div>
+
+  <script src="assets/js/api.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/marked/12.0.2/marked.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.1.6/purify.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+  <script src="assets/js/chat.js"></script>
+  <script src="assets/js/browser.js"></script>
+  <script src="assets/js/docs.js"></script>
+  <script src="assets/js/settings.js"></script>
+  <script src="assets/js/app.js"></script>
+</body>
+</html>
