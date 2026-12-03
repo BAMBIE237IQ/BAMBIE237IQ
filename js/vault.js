@@ -724,7 +724,10 @@ function vaultTileHtml(it, on) {
 // Flèches des rangées : avance de 4 vidéos
 function vaultRowScroll(btn, dir) {
     const row = btn.closest('.vq-block').querySelector('.vq-grid');
-    row.scrollBy({ left: dir * row.clientWidth, behavior: 'smooth' });
+    const from = row.scrollLeft, to = from + dir * row.clientWidth;
+    row.scrollTo({ left: to, behavior: 'smooth' });
+    // certains navigateurs ignorent le défilement doux : on y va directement
+    setTimeout(() => { if (Math.abs(row.scrollLeft - from) < 2) row.scrollLeft = to; }, 350);
 }
 
 // PC : fiche à droite, les autres vidéos de la catégorie en colonnes à gauche
