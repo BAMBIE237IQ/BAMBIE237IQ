@@ -822,7 +822,7 @@ function renderVaultGrid(fresh) {
                 <header>
                     <button class="vq-title" onclick="setVaultFilter('cat:${escAttr(g.slug)}')" title="Agrandir"><span class="vault-group-emoji">${g.emoji}</span><b>${escHtml(g.name)}</b><small>${items.length}</small></button>
                     ${g.slug === VAULT_INBOX ? '<span class="vault-group-hint">Touche une vidéo pour la ranger</span>' : ''}
-                    ${items.length > 4 ? `<button class="icon-btn vq-arrow" onclick="vaultRowScroll(this,-1)" aria-label="Vidéos précédentes"><span class="material-icons-outlined">chevron_left</span></button><button class="icon-btn vq-arrow" onclick="vaultRowScroll(this,1)" aria-label="Vidéos suivantes"><span class="material-icons-outlined">chevron_right</span></button>` : ''}
+                    ${items.length > (g.slug === VAULT_INBOX ? 8 : 4) ? `<button class="icon-btn vq-arrow" onclick="vaultRowScroll(this,-1)" aria-label="Vidéos précédentes"><span class="material-icons-outlined">chevron_left</span></button><button class="icon-btn vq-arrow" onclick="vaultRowScroll(this,1)" aria-label="Vidéos suivantes"><span class="material-icons-outlined">chevron_right</span></button>` : ''}
                     <button class="icon-btn vq-open" onclick="setVaultFilter('cat:${escAttr(g.slug)}')" aria-label="Agrandir ${escAttr(g.name)}"><span class="material-icons-outlined">open_in_full</span></button>
                 </header>
                 <div class="vq-grid">${items.map(it => vaultTileHtml(it)).join('')}</div>
