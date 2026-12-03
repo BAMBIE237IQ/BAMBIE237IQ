@@ -301,18 +301,20 @@
 .vq-cap strong { font-size: 12.5px; font-weight: 700; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .vq-cap small { font-size: 11px; opacity: .75; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-.vault-quads { --qh: clamp(330px, calc((100vh - 140px) / 2), 560px); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
-.vault-quads.one { grid-template-columns: minmax(0, 1fr); }
-.vq-block { height: var(--qh); display: flex; flex-direction: column; min-width: 0; border-radius: 18px; border: 1px solid var(--border); background: var(--bg-card); overflow: hidden; }
+.vault-quads { display: flex; flex-direction: column; gap: 14px; }
+.vq-block { display: flex; flex-direction: column; min-width: 0; border-radius: 18px; border: 1px solid var(--border); background: var(--bg-card); overflow: hidden; }
 .vq-block.inbox { border: 1px dashed rgba(245, 181, 68, .5); background: rgba(245, 181, 68, .04); }
-.vq-block > header { flex: none; height: 50px; display: flex; align-items: center; gap: 10px; padding: 0 8px 0 14px; border-bottom: 1px solid var(--border); }
+.vq-block > header { flex: none; height: 50px; display: flex; align-items: center; gap: 6px; padding: 0 8px 0 14px; border-bottom: 1px solid var(--border); }
 .vq-title { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 0; border: none; background: none; color: var(--text-primary); font: inherit; cursor: pointer; text-align: left; }
 .vq-title b { font-size: 15.5px; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .vq-title small, .vault-split-head small, .vault-cathead-name small { flex: none; font-size: 12px; font-weight: 800; color: var(--text-secondary); padding: 2px 8px; border-radius: 999px; background: var(--bg-elevated); }
 .vq-title:hover b { text-decoration: underline; text-underline-offset: 3px; }
-.vq-block .vault-group-hint { flex: none; }
-.vq-block > .vq-grid { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 10px; display: grid; gap: 10px;
-    grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: calc((var(--qh) - 50px - 30px) / 2); scrollbar-width: thin; }
+.vq-block .vault-group-hint { flex: none; margin-right: 6px; }
+/* Une rangée horizontale par catégorie : 4 aperçus verticaux visibles, on fait défiler de côté */
+.vq-block > .vq-grid { display: grid; grid-auto-flow: column; grid-auto-columns: calc((100% - 36px) / 4); gap: 12px; padding: 12px;
+    overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scroll-padding: 12px; scrollbar-width: thin; }
+.vq-block > .vq-grid > .vq-tile { height: 0; padding-bottom: 177.78%; scroll-snap-align: start; }
+.vq-block > .vq-grid > .vq-tile .vq-cap strong { font-size: 13.5px; }
 
 .vault-cathead { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
 .vault-cathead-name { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; font-size: 18px; }
@@ -323,7 +325,7 @@
 .vault-split-head { flex: none; display: flex; align-items: center; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--border); font-size: 15.5px; }
 .vault-split-head b { font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .vault-split-list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 10px; display: grid; gap: 10px; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; scrollbar-width: thin; }
-.vault-split-list .vq-tile { height: 0; padding-bottom: 125%; }
+.vault-split-list .vq-tile { height: 0; padding-bottom: 177.78%; }
 @media (min-width: 1550px) { .vault-split-list { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .vault-detail-head { flex: none; display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-bottom: 1px solid var(--border); }
 .vault-detail-head h2 { flex: 1; margin: 0; font-size: 16px; font-weight: 800; }

@@ -43,9 +43,9 @@ function renderVaultAi() {
                 <b>Ta clé Google Gemini (gratuite)</b>
                 ${key ? `<p>Clé enregistrée : <code>${escHtml(key.slice(0, 6))}…${escHtml(key.slice(-4))}</code>${st.keyOk ? ` · testée ${vaultAgoShort(st.keyOk)}${st.model ? ' (' + escHtml(st.model) + ')' : ''}` : ''}</p>
                     <div class="vai-row"><button class="btn" onclick="vaultTestKey()"><span class="material-icons-outlined">check</span> Tester</button><button class="btn" onclick="vaultEditKey()"><span class="material-icons-outlined">edit</span> Changer</button><button class="btn danger" onclick="vaultRemoveKey()"><span class="material-icons-outlined">delete</span> Retirer</button></div>`
-                : `<p>1. Ouvre <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> avec ton compte Google.<br>2. Touche <i>Create API key</i>, puis copie la clé (elle commence par <code>AIza</code>).<br>3. Colle-la ici. C'est gratuit, sans carte bancaire.</p>`}
+                : `<p>1. Ouvre <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> avec ton compte Google.<br>2. Touche <i>Create API key</i>, puis copie la clé.<br>3. Colle-la ici. C'est gratuit, sans carte bancaire.</p>`}
                 <div class="vai-row" id="vaultKeyRow" ${key ? 'hidden' : ''}>
-                    <input id="vaultKeyInput" class="qa-input" type="password" autocomplete="off" spellcheck="false" placeholder="Colle ta clé (AIza…)">
+                    <input id="vaultKeyInput" class="qa-input" type="password" autocomplete="off" spellcheck="false" placeholder="Colle ta clé Gemini">
                     <button class="btn-primary" onclick="vaultSaveKey()">Enregistrer</button>
                 </div>
             </div>
@@ -70,8 +70,9 @@ function renderVaultAi() {
 function vaultEditKey() { const r = document.getElementById('vaultKeyRow'); if (r) { r.hidden = false; document.getElementById('vaultKeyInput').focus(); } }
 async function vaultSaveKey() {
     const inp = document.getElementById('vaultKeyInput');
-    const key = (inp.value || '').trim();
-    if (!/^AIza[\w-]{30,}$/.test(key)) { toast('Ce n\'est pas une clé Gemini (elle commence par AIza…)'); inp.focus(); return; }
+    // Aucun format imposé : Google donne plusieurs sortes de clés. Le test juste après dit si elle marche.
+    const key = (inp.value || '').trim().replace(/^["'`]+|["'`]+$/g, '').replace(/\s+/g, '');
+    if (key.length < 10) { toast('Colle ta clé Gemini en entier'); inp.focus(); return; }
     vaultSet('settings/geminiKey', key);
     inp.value = '';
     renderVaultAi();

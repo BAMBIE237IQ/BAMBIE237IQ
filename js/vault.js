@@ -721,6 +721,12 @@ function vaultTileHtml(it, on) {
     </article>`;
 }
 
+// Flèches des rangées : avance de 4 vidéos
+function vaultRowScroll(btn, dir) {
+    const row = btn.closest('.vq-block').querySelector('.vq-grid');
+    row.scrollBy({ left: dir * row.clientWidth, behavior: 'smooth' });
+}
+
 // PC : fiche à droite, les autres vidéos de la catégorie en colonnes à gauche
 function renderVaultSplit(box, fresh) {
     const it = VAULT.items[vaultSheetId];
@@ -806,19 +812,20 @@ function renderVaultGrid(fresh) {
         const inbox = groups.find(g => g.slug === VAULT_INBOX);
         const ordered = inbox ? [inbox, ...groups.filter(g => g !== inbox)] : groups;
         const keep = {};
-        box.querySelectorAll('.vq-block').forEach(b => { keep[b.dataset.slug] = b.querySelector('.vq-grid').scrollTop; });
+        box.querySelectorAll('.vq-block').forEach(b => { keep[b.dataset.slug] = b.querySelector('.vq-grid').scrollLeft; });
         box.innerHTML = `<div class="vault-quads${ordered.length === 1 ? ' one' : ''}">${ordered.map(g => {
             const items = list.filter(it => vaultItemCat(it) === g.slug);
             return `<section class="vq-block${g.slug === VAULT_INBOX ? ' inbox' : ''}" data-slug="${escAttr(g.slug)}">
                 <header>
                     <button class="vq-title" onclick="setVaultFilter('cat:${escAttr(g.slug)}')" title="Agrandir"><span class="vault-group-emoji">${g.emoji}</span><b>${escHtml(g.name)}</b><small>${items.length}</small></button>
                     ${g.slug === VAULT_INBOX ? '<span class="vault-group-hint">Touche une vidéo pour la ranger</span>' : ''}
+                    ${items.length > 4 ? `<button class="icon-btn vq-arrow" onclick="vaultRowScroll(this,-1)" aria-label="Vidéos précédentes"><span class="material-icons-outlined">chevron_left</span></button><button class="icon-btn vq-arrow" onclick="vaultRowScroll(this,1)" aria-label="Vidéos suivantes"><span class="material-icons-outlined">chevron_right</span></button>` : ''}
                     <button class="icon-btn vq-open" onclick="setVaultFilter('cat:${escAttr(g.slug)}')" aria-label="Agrandir ${escAttr(g.name)}"><span class="material-icons-outlined">open_in_full</span></button>
                 </header>
                 <div class="vq-grid">${items.map(it => vaultTileHtml(it)).join('')}</div>
             </section>`;
         }).join('')}</div>`;
-        box.querySelectorAll('.vq-block').forEach(b => { if (keep[b.dataset.slug]) b.querySelector('.vq-grid').scrollTop = keep[b.dataset.slug]; });
+        box.querySelectorAll('.vq-block').forEach(b => { if (keep[b.dataset.slug]) b.querySelector('.vq-grid').scrollLeft = keep[b.dataset.slug]; });
         return;
     }
     // Vue « Tout » sans recherche : une rangée par catégorie, pour s'y retrouver d'un coup d'œil
