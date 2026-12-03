@@ -27,7 +27,8 @@ const MI_TO_PH = {
     video_library: 'film-strip', star: 'star', content_paste: 'clipboard-text', link: 'link', share: 'share-network', arrow_forward: 'arrow-right', smartphone: 'device-mobile',
     tiktok: 'tiktok-logo', instagram: 'instagram-logo', youtube: 'youtube-logo', facebook: 'facebook-logo', x_logo: 'x-logo', pinterest: 'pinterest-logo',
     vimeo: 'vimeo-logo', threads: 'threads-logo', snapchat: 'snapchat-logo', linkedin: 'linkedin-logo', public: 'globe',
-    auto_awesome: 'sparkle', send: 'paper-plane-tilt', grid_view: 'squares-four', hub: 'graph', fit_screen: 'corners-out', hourglass_empty: 'hourglass', open_in_full: 'arrows-out-simple'
+    auto_awesome: 'sparkle', send: 'paper-plane-tilt', grid_view: 'squares-four', hub: 'graph', fit_screen: 'corners-out', hourglass_empty: 'hourglass', open_in_full: 'arrows-out-simple',
+    smart_toy: 'robot', tune: 'sliders-horizontal', folder_open: 'folder-open', sync: 'arrows-clockwise', bug_report: 'bug', terminal: 'terminal-window', keyboard_arrow_up: 'caret-up', keyboard_arrow_down: 'caret-down', description: 'file-text', wifi_off: 'wifi-slash', computer: 'desktop'
 };
 
 function convertIcon(el) {

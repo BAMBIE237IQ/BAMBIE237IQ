@@ -32,6 +32,7 @@
     <link rel="stylesheet" href="css/notes.css">
     <link rel="stylesheet" href="css/sub-settings.css">
     <link rel="stylesheet" href="css/subs-pc.css">
+    <link rel="stylesheet" href="css/hub-ia.css">
 </head>
 <body>
     <!-- ===== DÉMARRAGE ANIMÉ ===== -->
@@ -56,52 +57,59 @@
             <span class="material-icons-outlined mobile-dropdown-icon">expand_more</span>
         </div>
         <div class="nav-tabs" id="mainTabs">
-            <button class="nav-tab active" onclick="switchView('today')">
+            <button class="nav-tab active" data-view="today" onclick="switchView('today')">
                 <span class="material-icons-outlined">home</span>
                 Accueil
             </button>
-            <button class="nav-tab" onclick="switchView('weekly')">
+            <button class="nav-tab" data-view="weekly" onclick="switchView('weekly')">
                 <span class="material-icons-outlined">view_week</span>
                 Task Tracker
             </button>
-            <button class="nav-tab" onclick="switchView('monthly')">
+            <button class="nav-tab" data-view="monthly" onclick="switchView('monthly')">
                 <span class="material-icons-outlined">calendar_month</span>
                 Habit Tracker
             </button>
-            <button class="nav-tab" onclick="switchView('finance')">
+            <button class="nav-tab" data-view="finance" onclick="switchView('finance')">
                 <span class="material-icons-outlined">donut_large</span>
                 Dashboard
             </button>
-            <button class="nav-tab" onclick="switchView('subscriptions')">
+            <button class="nav-tab" data-view="subscriptions" onclick="switchView('subscriptions')">
                 <span class="material-icons-outlined">subscriptions</span>
                 Abonnements
             </button>
-            <button class="nav-tab" onclick="switchView('finance2')">
+            <button class="nav-tab" data-view="finance2" onclick="switchView('finance2')">
                 <span class="material-icons-outlined">account_balance_wallet</span>
                 Finance
             </button>
-            <button class="nav-tab" onclick="switchView('calendar')">
+            <button class="nav-tab" data-view="calendar" onclick="switchView('calendar')">
                 <span class="material-icons-outlined">format_list_bulleted</span>
                 Journal de bord
             </button>
-            <button class="nav-tab" onclick="switchView('fitness')">
+            <button class="nav-tab" data-view="fitness" onclick="switchView('fitness')">
                 <span class="material-icons-outlined">fitness_center</span>
                 Santé
             </button>
-            <button class="nav-tab" onclick="switchView('notes')">
+            <button class="nav-tab" data-view="notes" onclick="switchView('notes')">
                 <span class="material-icons-outlined">sticky_note_2</span>
                 Notes
             </button>
-            <button class="nav-tab" onclick="switchView('vault')">
+            <button class="nav-tab" data-view="vault" onclick="switchView('vault')">
                 <span class="material-icons-outlined">video_library</span>
                 Reels Vault
             </button>
-            <a class="nav-tab app-link" href="/fluent/" title="Ouvrir Fluent90, l'application d'anglais">
+            <button class="nav-tab" data-view="hub" onclick="switchView('hub')">
+                <span class="material-icons-outlined">smart_toy</span>
+                Hub IA
+            </button>
+            <a class="nav-tab app-link" data-view="fluent" href="/fluent/" title="Ouvrir Fluent90, l'application d'anglais">
                 <span class="material-icons-outlined">translate</span>
                 Fluent90
                 <span class="material-icons-outlined app-link-go">open_in_new</span>
             </a>
         </div>
+        <button class="nav-btn nav-organize-btn" onclick="openNavOrganizer()" title="Organiser les onglets (ordre, afficher / masquer)" aria-label="Organiser les onglets">
+            <span class="material-icons-outlined">tune</span>
+        </button>
         <button class="notif-btn notes-btn" id="notesBtn" onclick="openNotes()" aria-label="Ouvrir mes notes" title="Ouvrir mes notes">
             <span class="material-icons-outlined">sticky_note_2</span>
             <span class="notes-label">Notes</span>
@@ -420,6 +428,22 @@
             <div class="section-actions"><button class="btn-primary" onclick="nbNewForSection()"><span class="material-icons-outlined">add</span> Nouvelle note</button></div>
         </div>
         <div id="notesContent"></div>
+    </div>
+
+    <!-- ===== HUB IA (Hub_Projets_IA sur le PC) ===== -->
+    <div id="hubView" class="view">
+        <div class="section-header">
+            <div>
+                <h2 class="section-title"><span class="material-icons-outlined">smart_toy</span> Hub IA</h2>
+                <p class="hub-sub">Ton assistant de code local : il lit tes projets et répond en économisant les tokens.</p>
+            </div>
+            <div class="section-actions">
+                <span class="hub-status" id="hubStatus"><i></i><b>Vérification…</b></span>
+                <button class="btn" onclick="hubCheck(true)" title="Vérifier la connexion au Hub"><span class="material-icons-outlined">refresh</span></button>
+                <a class="btn-primary hub-open" id="hubOpenLink" href="http://127.0.0.1:8765/" target="_blank" rel="noopener"><span class="material-icons-outlined">open_in_new</span> Ouvrir le Hub</a>
+            </div>
+        </div>
+        <div id="hubIaContent"></div>
     </div>
 
     <!-- ===== REELS VAULT ===== -->
@@ -766,6 +790,8 @@
     <script src="js/notes.js"></script>
     <script src="js/vault.js"></script>
     <script src="js/vault-pro.js"></script>
+    <script src="js/nav-order.js"></script>
+    <script src="js/hub-ia.js"></script>
     <script src="js/main.js"></script>
 
     <!-- ===== MOBILE BOTTOM NAV ===== -->
@@ -848,6 +874,23 @@
         </div>
     </div>
 
+    <!-- ===== ORGANISER LES ONGLETS ===== -->
+    <div class="qa-overlay" id="navOrgOverlay" onclick="if(event.target===this)closeNavOrganizer()">
+        <div class="qa-sheet navorg-sheet" role="dialog" aria-modal="true" aria-labelledby="navOrgTitle">
+            <div class="qa-head">
+                <span style="width:44px"></span>
+                <h2 id="navOrgTitle">Organiser les onglets</h2>
+                <button class="icon-btn" onclick="closeNavOrganizer()" aria-label="Fermer"><span class="material-icons-outlined">close</span></button>
+            </div>
+            <p class="navorg-hint">Glisse <span class="material-icons-outlined">drag_indicator</span> ou utilise les flèches pour changer l'ordre. L'œil affiche ou masque un onglet. Enregistré tout de suite, sur tous tes appareils.</p>
+            <div class="navorg-list" id="navOrgList"></div>
+            <div class="navorg-foot">
+                <button class="btn" onclick="resetNavPrefs()"><span class="material-icons-outlined">refresh</span> Ordre d'origine</button>
+                <button class="qa-save" onclick="closeNavOrganizer()">Terminé</button>
+            </div>
+        </div>
+    </div>
+
     <!-- ===== MORE MENU (mobile) ===== -->
     <div class="qa-overlay" id="moreOverlay" onclick="if(event.target===this)closeMoreMenu()">
         <div class="qa-sheet more-sheet" role="dialog" aria-modal="true" aria-labelledby="moreTitle">
@@ -866,9 +909,11 @@
                 <button onclick="closeMoreMenu();switchView('calendar')" data-view="calendar"><span class="material-icons-outlined">format_list_bulleted</span>Journal de bord</button>
                 <button onclick="closeMoreMenu();switchView('fitness')" data-view="fitness"><span class="material-icons-outlined">fitness_center</span>Santé</button>
                 <button onclick="closeMoreMenu();switchView('vault')" data-view="vault"><span class="material-icons-outlined">video_library</span>Reels Vault</button>
+                <button onclick="closeMoreMenu();switchView('hub')" data-view="hub"><span class="material-icons-outlined">smart_toy</span>Hub IA</button>
                 <button class="more-app more-notes" onclick="closeMoreMenu();switchView('notes')" data-view="notes"><span class="material-icons-outlined">sticky_note_2</span>Notes<small>Carnets, listes, idées, dictée</small></button>
-                <a class="more-app" href="/fluent/"><span class="material-icons-outlined">translate</span>Fluent90<small>Mon appli d'anglais</small><span class="material-icons-outlined more-app-go">open_in_new</span></a>
+                <a class="more-app" data-view="fluent" href="/fluent/"><span class="material-icons-outlined">translate</span>Fluent90<small>Mon appli d'anglais</small><span class="material-icons-outlined more-app-go">open_in_new</span></a>
             </div>
+            <button class="more-organize" onclick="closeMoreMenu();openNavOrganizer()"><span class="material-icons-outlined">tune</span>Organiser les onglets</button>
         </div>
     </div>
 
