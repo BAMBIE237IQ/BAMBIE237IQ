@@ -30,6 +30,9 @@ let vaultRef = null, vaultFlushTimer = null, vaultLoaded = false;
 let vaultFilter = 'all';        // all | unseen | fav | cat:<slug>
 let vaultQuery = '', vaultSort = 'new', vaultMode = 'grid';   // grid | graph
 let vaultSheetId = null, vaultSheetFiling = false, vaultCatEdit = null;
+let vaultInline = false;        // sur PC : fiche ouverte à droite de la liste, sans fenêtre
+const vaultWideMq = window.matchMedia('(min-width: 900px)');
+function vaultWide() { return vaultWideMq.matches; }
 const vaultThumbRetry = new Set();
 
 try { const c = JSON.parse(localStorage.getItem(VAULT_KEY)); if (c) VAULT = { items: c.items || {}, cats: c.cats || {}, settings: c.settings || {} }; } catch (e) {}
@@ -427,9 +430,23 @@ function vaultNoteInput(id, el) {
 
 // ---------- Fiche d'une vidéo (lecteur + rangement) ----------
 function openVaultSheet(id, filing) {
+    const it = VAULT.items[id];
+    // PC : pas de fenêtre, la fiche s'affiche à droite et les autres vidéos se rangent sur le côté
+    if (it && !filing && vaultWide() && vaultMode === 'grid' && typeof S === 'object' && S.currentView === 'vault') {
+        const sameAsBefore = vaultInline && vaultSheetId === id;
+        if (!vaultInline) { const ob = document.getElementById('vaultSheetBody'); if (ob) ob.innerHTML = ''; }
+        vaultSheetId = id; vaultSheetFiling = false; vaultInline = true;
+        if (!it.seen) vaultSet(`items/${id}/seen`, true);
+        renderVaultGrid(!sameAsBefore);
+        if (!it.title) vaultFetchMeta(id);
+        if (!sameAsBefore && vaultEmbed(it)) vaultPlay();
+        const sp = document.querySelector('.vault-split');
+        if (sp && sp.getBoundingClientRect().top < 0) sp.scrollIntoView({ block: 'start', behavior: 'smooth' });
+        return;
+    }
+    vaultInline = false;
     vaultSheetId = id;
     vaultSheetFiling = !!filing;
-    const it = VAULT.items[id];
     if (it && !it.seen && !filing) vaultSet(`items/${id}/seen`, true);
     renderVaultSheet(true);
     document.getElementById('vaultOverlay').classList.add('active');
@@ -438,6 +455,7 @@ function openVaultSheet(id, filing) {
     if (it && !filing && vaultEmbed(it)) vaultPlay();
 }
 function closeVaultSheet() {
+    vaultInline = false;
     const ov = document.getElementById('vaultOverlay');
     if (ov) ov.classList.remove('active');
     const p = document.getElementById('vaultPlayer'); if (p) p.innerHTML = '';   // coupe le son
@@ -453,7 +471,7 @@ function vaultPlay() {
     box.innerHTML = `<iframe src="${escAttr(em.src)}" allow="autoplay; encrypted-media; fullscreen; picture-in-picture; clipboard-write" allowfullscreen loading="lazy" referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
 }
 function renderVaultSheet(fresh) {
-    const box = document.getElementById('vaultSheetBody');
+    const box = document.getElementById(vaultInline ? 'vaultDetailBody' : 'vaultSheetBody');
     const it = VAULT.items[vaultSheetId];
     if (!box) return;
     if (!it) { closeVaultSheet(); return; }
@@ -463,9 +481,10 @@ function renderVaultSheet(fresh) {
     const pf = VAULT_PF[it.platform] || VAULT_PF.web;
     const em = vaultEmbed(it);
     const cur = vaultItemCat(it);
-    document.getElementById('vaultSheetTitle').textContent = vaultSheetFiling ? 'Dans quelle catégorie ?' : pf.name;
+    const titleEl = document.getElementById(vaultInline ? 'vaultDetailTitle' : 'vaultSheetTitle');
+    if (titleEl) titleEl.textContent = vaultSheetFiling ? 'Dans quelle catégorie ?' : pf.name;
     box.classList.toggle('filing', vaultSheetFiling);
-    box.closest('.vault-sheet').classList.toggle('filing', vaultSheetFiling);
+    const sheet = box.closest('.vault-sheet'); if (sheet) sheet.classList.toggle('filing', vaultSheetFiling);
 
     // Le lecteur n'est pas redessiné pendant la lecture
     const player = document.getElementById('vaultPlayer');
@@ -613,7 +632,19 @@ function copyVaultCatLinks() {
 }
 
 // ---------- Affichage de la rubrique ----------
-function setVaultFilter(f) { vaultFilter = vaultFilter === f && f !== 'all' ? 'all' : f; renderVault(); }
+function setVaultFilter(f) {
+    vaultFilter = vaultFilter === f && f !== 'all' ? 'all' : f;
+    if (vaultInline) { vaultInline = false; vaultSheetId = null; }
+    renderVault();
+    const g = document.getElementById('vaultGrid');
+    if (g && f !== 'all' && g.getBoundingClientRect().top < 0) g.scrollIntoView({ block: 'start', behavior: 'smooth' });
+}
+// Retour : fiche -> liste -> blocs (bouton ou touche Échap)
+function vaultBack() {
+    if (vaultInline && vaultSheetId) { closeVaultSheet(); return true; }
+    if (vaultFilter !== 'all') { setVaultFilter('all'); return true; }
+    return false;
+}
 let vaultSearchTimer = null;
 function vaultSearchInput(el) {
     clearTimeout(vaultSearchTimer);
@@ -677,6 +708,56 @@ function vaultCardHtml(it, showCat) {
     </article>`;
 }
 
+// Petite tuile (blocs PC et liste à côté de la fiche)
+function vaultTileHtml(it, on) {
+    const pf = VAULT_PF[it.platform] || VAULT_PF.web;
+    return `<article class="vq-tile${it.seen ? ' seen' : ''}${on ? ' on' : ''}${it.thumb ? '' : ' no-img'}" style="--pf:${pf.color}" onclick="openVaultSheet('${it.id}')" tabindex="0" onkeydown="if(event.key==='Enter')openVaultSheet('${it.id}')" title="${escAttr(vaultTitle(it))}">
+        ${it.thumb ? `<img src="${escAttr(it.thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="vaultThumbErr(this,'${it.id}')">` : ''}
+        <span class="vault-ph"><span class="material-icons-outlined">${pf.icon}</span></span>
+        <span class="vault-pf" title="${pf.name}"><span class="material-icons-outlined">${pf.icon}</span></span>
+        ${it.seen ? '' : '<span class="vault-new">À voir</span>'}
+        ${it.fav ? '<span class="vq-star material-icons-outlined">star</span>' : ''}
+        <span class="vq-cap"><strong>${escHtml(vaultTitle(it))}</strong><small>${it.author ? '@' + escHtml(it.author) + ' · ' : ''}${vaultAgo(it.createdAt)}</small></span>
+    </article>`;
+}
+
+// PC : fiche à droite, les autres vidéos de la catégorie en colonnes à gauche
+function renderVaultSplit(box, fresh) {
+    const it = VAULT.items[vaultSheetId];
+    const sameCat = vaultFilter === 'all' && !vaultQuery;
+    const cat = vaultFilter.startsWith('cat:') ? vaultFilter.slice(4) : vaultItemCat(it);
+    let list = sameCat ? vaultItems().filter(x => vaultItemCat(x) === cat).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)) : vaultFiltered();
+    if (!list.some(x => x.id === vaultSheetId)) list.unshift({ id: vaultSheetId, ...it });
+    const head = sameCat || vaultFilter.startsWith('cat:')
+        ? `<span class="vault-group-emoji">${vaultCatEmoji(cat)}</span><b>${escHtml(vaultCatName(cat))}</b><small>${list.length}</small>`
+        : `<b>${vaultQuery ? 'Résultats' : vaultFilter === 'fav' ? 'Favoris' : vaultFilter === 'unseen' ? 'À voir' : 'Toutes'}</b><small>${list.length}</small>`;
+    let sp = box.querySelector(':scope > .vault-split');
+    if (!sp) {
+        box.innerHTML = `<div class="vault-split">
+            <aside class="vault-split-side card">
+                <header class="vault-split-head"></header>
+                <div class="vq-grid vault-split-list"></div>
+            </aside>
+            <section class="vault-detail card">
+                <header class="vault-detail-head">
+                    <button class="btn" onclick="vaultBack()" title="Retour (Échap)"><span class="material-icons-outlined">arrow_back</span> Retour</button>
+                    <h2 id="vaultDetailTitle"></h2>
+                    <button class="icon-btn" onclick="closeVaultSheet()" aria-label="Fermer"><span class="material-icons-outlined">close</span></button>
+                </header>
+                <div id="vaultDetailBody" class="vault-sheet-body inline"></div>
+            </section>
+        </div>`;
+        sp = box.querySelector('.vault-split');
+        fresh = true;
+    }
+    sp.querySelector('.vault-split-head').innerHTML = head;
+    const lst = sp.querySelector('.vault-split-list');
+    lst.innerHTML = list.map(x => vaultTileHtml(x, x.id === vaultSheetId)).join('');
+    renderVaultSheet(fresh);
+    const on = lst.querySelector('.vq-tile.on');
+    if (fresh && on) { const r = on.getBoundingClientRect(), lr = lst.getBoundingClientRect(); if (r.top < lr.top || r.bottom > lr.bottom) on.scrollIntoView({ block: 'nearest' }); }
+}
+
 function renderVault() {
     if (!document.getElementById('vaultView')) return;
     const all = vaultItems();
@@ -697,15 +778,17 @@ function renderVault() {
         chip('all', 'Tout', all.length) + chip('unseen', '<span class="material-icons-outlined">visibility_off</span>À voir', unseen) + chip('fav', '<span class="material-icons-outlined">star</span>Favoris', favs)
         + '<span class="vault-chip-sep"></span>'
         + cats.map(c => chip('cat:' + c.slug, `${c.emoji} ${escHtml(c.name)}`, c.count, c.slug === VAULT_INBOX ? ' inbox' : '')).join('')
-        + (active ? `<button class="vault-chip edit" onclick="openVaultCat('${escAttr(active)}')"><span class="material-icons-outlined">edit</span>Modifier « ${escHtml(vaultCatName(active))} »</button>` : '');
+        + (active && !vaultWide() ? `<button class="vault-chip edit" onclick="openVaultCat('${escAttr(active)}')"><span class="material-icons-outlined">edit</span>Modifier « ${escHtml(vaultCatName(active))} »</button>` : '');
     renderVaultGrid();
 }
 
-function renderVaultGrid() {
+function renderVaultGrid(fresh) {
     const box = document.getElementById('vaultGrid');
     if (!box) return;
     document.querySelectorAll('.vault-mode button').forEach(b => b.classList.toggle('on', b.dataset.mode === vaultMode));
     const all = vaultItems();
+    if (vaultInline && (vaultMode !== 'grid' || !VAULT.items[vaultSheetId])) { vaultInline = false; vaultSheetId = null; }
+    if (vaultInline) { vaultGraphStop(); renderVaultSplit(box, fresh === true); return; }
     if (vaultMode === 'graph' && all.length) { renderVaultGraph(box); return; }
     vaultGraphStop();
     if (!all.length) {
@@ -717,6 +800,27 @@ function renderVaultGrid() {
         return;
     }
     const list = vaultFiltered();
+    // PC, vue « Tout » : l'écran découpé en blocs, un par catégorie, qui défilent chacun de leur côté
+    if (vaultFilter === 'all' && !vaultQuery && vaultWide()) {
+        const groups = vaultCatList().filter(c => c.count);
+        const inbox = groups.find(g => g.slug === VAULT_INBOX);
+        const ordered = inbox ? [inbox, ...groups.filter(g => g !== inbox)] : groups;
+        const keep = {};
+        box.querySelectorAll('.vq-block').forEach(b => { keep[b.dataset.slug] = b.querySelector('.vq-grid').scrollTop; });
+        box.innerHTML = `<div class="vault-quads${ordered.length === 1 ? ' one' : ''}">${ordered.map(g => {
+            const items = list.filter(it => vaultItemCat(it) === g.slug);
+            return `<section class="vq-block${g.slug === VAULT_INBOX ? ' inbox' : ''}" data-slug="${escAttr(g.slug)}">
+                <header>
+                    <button class="vq-title" onclick="setVaultFilter('cat:${escAttr(g.slug)}')" title="Agrandir"><span class="vault-group-emoji">${g.emoji}</span><b>${escHtml(g.name)}</b><small>${items.length}</small></button>
+                    ${g.slug === VAULT_INBOX ? '<span class="vault-group-hint">Touche une vidéo pour la ranger</span>' : ''}
+                    <button class="icon-btn vq-open" onclick="setVaultFilter('cat:${escAttr(g.slug)}')" aria-label="Agrandir ${escAttr(g.name)}"><span class="material-icons-outlined">open_in_full</span></button>
+                </header>
+                <div class="vq-grid">${items.map(it => vaultTileHtml(it)).join('')}</div>
+            </section>`;
+        }).join('')}</div>`;
+        box.querySelectorAll('.vq-block').forEach(b => { if (keep[b.dataset.slug]) b.querySelector('.vq-grid').scrollTop = keep[b.dataset.slug]; });
+        return;
+    }
     // Vue « Tout » sans recherche : une rangée par catégorie, pour s'y retrouver d'un coup d'œil
     if (vaultFilter === 'all' && !vaultQuery) {
         const groups = vaultCatList().filter(c => c.count);
@@ -737,7 +841,15 @@ function renderVaultGrid() {
         box.innerHTML = `<div class="vault-empty card"><span class="vault-empty-ico">🔎</span><strong>Rien ici</strong><p>${vaultQuery ? `Aucune vidéo ne correspond à « ${escHtml(vaultQuery)} ».` : vaultFilter === 'unseen' ? 'Tout est vu. Bravo !' : vaultFilter === 'fav' ? 'Touche l\'étoile d\'une vidéo pour la mettre en favori.' : 'Cette catégorie est vide.'}</p></div>`;
         return;
     }
-    box.innerHTML = `<div class="vault-grid">${list.map(it => vaultCardHtml(it, !vaultFilter.startsWith('cat:'))).join('')}</div>`;
+    const catSlug = vaultFilter.startsWith('cat:') ? vaultFilter.slice(4) : null;
+    const label = catSlug ? `<span class="vault-group-emoji">${vaultCatEmoji(catSlug)}</span><b>${escHtml(vaultCatName(catSlug))}</b>`
+        : `<b>${vaultQuery ? 'Résultats' : vaultFilter === 'fav' ? 'Favoris' : vaultFilter === 'unseen' ? 'À voir' : 'Toutes les vidéos'}</b>`;
+    const bar = vaultFilter !== 'all' || vaultQuery ? `<div class="vault-cathead">
+        ${vaultFilter !== 'all' ? `<button class="btn" onclick="vaultBack()" title="Retour (Échap)"><span class="material-icons-outlined">arrow_back</span> Retour</button>` : ''}
+        <span class="vault-cathead-name">${label}<small>${list.length}</small></span>
+        ${catSlug ? `<button class="btn" onclick="openVaultCat('${escAttr(catSlug)}')"><span class="material-icons-outlined">edit</span> Modifier</button>` : ''}
+    </div>` : '';
+    box.innerHTML = bar + `<div class="vault-grid">${list.map(it => vaultCardHtml(it, !catSlug)).join('')}</div>`;
 }
 
 // ---------- Partage depuis le téléphone (Handy installée) ----------
@@ -771,6 +883,17 @@ function vaultHelpToggle(force) {
 
 // ---------- Branchements ----------
 if (typeof ESC_CLOSERS === 'object') { ESC_CLOSERS.vaultOverlay = 'closeVaultSheet'; ESC_CLOSERS.vaultCatOverlay = 'closeVaultCat'; }
+document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape' || typeof S !== 'object' || S.currentView !== 'vault') return;
+    if (document.querySelector('.modal-overlay.active, .qa-overlay.active')) return;   // une fenêtre ouverte passe avant
+    const a = document.activeElement;
+    if (a && /INPUT|TEXTAREA|SELECT/.test(a.tagName) && a.value) return;            // Échap efface d'abord la saisie
+    if (vaultBack()) e.preventDefault();
+});
+vaultWideMq.addEventListener && vaultWideMq.addEventListener('change', () => {
+    if (vaultInline && vaultSheetId && !vaultWide()) { const id = vaultSheetId; vaultInline = false; vaultSheetId = null; openVaultSheet(id); }
+    if (typeof S === 'object' && S.currentView === 'vault') renderVaultGrid();
+});
 (function initVault() {
     const prevHash = typeof openViewFromHash === 'function' ? openViewFromHash : null;
     openViewFromHash = function () { if (location.hash === '#vault') switchView('vault'); else if (prevHash) prevHash(); };

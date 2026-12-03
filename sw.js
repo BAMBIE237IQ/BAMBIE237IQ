@@ -1,6 +1,6 @@
 // Service worker : réseau d'abord (toujours la dernière version en ligne),
 // copie en cache pour pouvoir ouvrir l'app sans réseau. Firebase n'est jamais mis en cache.
-const CACHE = 'handy-tracker-v8';
+const CACHE = 'handy-tracker-v9';
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => {
