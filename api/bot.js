@@ -1,4 +1,4 @@
-import { vaultMeta, vaultParse, vaultPickCat, vaultEmoji, vaultSlug, vaultNorm } from './_vault.js';
+import { vaultMeta, vaultParse, vaultPickCat, vaultEmoji, gemini, analysisPrompt, applyAnalysis } from './_vault.js';
 
 export default async function handler(req, res) {
   // Le Webhook de Telegram utilise POST
@@ -64,6 +64,7 @@ const FB_AUTH = process.env.FIREBASE_DB_SECRET ? `?auth=${encodeURIComponent(pro
       const pick = vaultPickCat(text.trim().slice(0, 40), cats);
       await ensureCat(pick, cats);
       const r = await fetch(`${vaultBase}/items/${repliedId}/cat.json${FB_AUTH}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(pick.slug) });
+      await fetch(`${vaultBase}/items/${repliedId}/catBy.json${FB_AUTH}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify('user') });
       await sendHtml(r.ok ? `✅ Déplacée dans <b>${escH(catLabel(pick.slug, cats))}</b>` : '⚠️ Impossible de déplacer cette vidéo.');
       return res.status(200).send('OK');
     }
@@ -71,6 +72,7 @@ const FB_AUTH = process.env.FIREBASE_DB_SECRET ? `?auth=${encodeURIComponent(pro
     const links = vaultParse(text);
     if (links.length) {
       const cats = await vaultCats();
+      const settings = (await (await fetch(`${vaultBase}/settings.json${FB_AUTH}`)).json()) || {};
       const lines = [];
       for (const l of links.slice(0, 10)) {
         const pick = vaultPickCat(l.label, cats);
@@ -80,13 +82,24 @@ const FB_AUTH = process.env.FIREBASE_DB_SECRET ? `?auth=${encodeURIComponent(pro
         const id = 'v' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
         const caption = text.replace(/https?:\/\/\S+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 300);
         const item = { url: meta.url || l.url, platform: meta.platform, title: meta.title || '', author: meta.author || '', thumb: meta.thumb || '',
-          caption: links.length === 1 && caption !== l.label ? caption : '', cat: pick.slug, note: '', seen: false, fav: false, createdAt: Date.now(), via: 'telegram', metaAt: Date.now() };
+          caption: links.length === 1 && caption !== l.label ? caption : '', cat: pick.slug, catBy: l.label ? 'word' : 'none', note: '', seen: false, fav: false, createdAt: Date.now(), via: 'telegram', metaAt: Date.now() };
         const r = await fetch(`${vaultBase}/items/${id}.json${FB_AUTH}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(item) });
+        // IA (Gemini, clé gratuite) : range d'après le titre et la description ; le PC écoutera la vidéo ensuite
+        let aiCat = false, aiSum = '';
+        if (r.ok && settings.geminiKey && links.length <= 3) {
+          try {
+            const names = Object.entries(cats).filter(([s]) => s !== 'a-trier').map(([, c]) => c.name).filter(Boolean);
+            const { data, model } = await gemini(settings.geminiKey, [{ text: analysisPrompt(item, names, 'text') }], { maxTokens: 1500 });
+            const patch = await applyAnalysis(id, item, cats, data, 'text', model);
+            if (patch.cat && patch.cat !== pick.slug) { pick.slug = patch.cat; pick.isNew = false; aiCat = true; }
+            if (patch.ai && patch.ai.summary) aiSum = `\n<i>${escH(patch.ai.summary.slice(0, 200))}</i>`;
+          } catch (e) { /* l'IA n'a pas répondu : la vidéo reste rangée */ }
+        }
         lines.push(r.ok
-          ? `✅ <b>${escH(catLabel(pick.slug, cats))}</b>${pick.isNew ? ' (nouvelle)' : ''}\n${escH((meta.title || meta.url || l.url).slice(0, 90))}${meta.author ? ' · @' + escH(meta.author) : ''}\n<i>réf. ${id}</i>`
+          ? `✅ <b>${escH(catLabel(pick.slug, cats))}</b>${aiCat ? ' 🤖' : ''}${pick.isNew ? ' (nouvelle)' : ''}\n${escH((meta.title || meta.url || l.url).slice(0, 90))}${meta.author ? ' · @' + escH(meta.author) : ''}${aiSum}\nréf. ${id}`
           : `⚠️ Impossible d'enregistrer ${escH(l.url)}`);
       }
-      const inbox = links.some(l => !l.label);
+      const inbox = links.some(l => !l.label) && !settings.geminiKey;
       await sendHtml(`🎬 <b>Reels Vault</b>\n\n${lines.join('\n\n')}${inbox ? '\n\n💡 Ajoute un mot après le lien (ex : <code>musique</code>) pour choisir la catégorie, ou <b>réponds à ce message</b> avec le mot.' : ''}`);
       return res.status(200).send('OK');
     }

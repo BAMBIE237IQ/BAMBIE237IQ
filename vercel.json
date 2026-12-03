@@ -4,5 +4,16 @@
       "path": "/api/cron",
       "schedule": "0 7 * * *"
     }
-  ]
+  ],
+  "functions": {
+    "api/vault-ai.js": {
+      "maxDuration": 60
+    },
+    "api/bot.js": {
+      "maxDuration": 60
+    },
+    "api/vault-meta.js": {
+      "maxDuration": 20
+    }
+  }
 }

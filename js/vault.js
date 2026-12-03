@@ -28,11 +28,11 @@ let VAULT = { items: {}, cats: {} };
 let vaultDirty = {};            // chemin -> valeur (null = effacer), en attente d'envoi
 let vaultRef = null, vaultFlushTimer = null, vaultLoaded = false;
 let vaultFilter = 'all';        // all | unseen | fav | cat:<slug>
-let vaultQuery = '', vaultSort = 'new';
+let vaultQuery = '', vaultSort = 'new', vaultMode = 'grid';   // grid | graph
 let vaultSheetId = null, vaultSheetFiling = false, vaultCatEdit = null;
 const vaultThumbRetry = new Set();
 
-try { const c = JSON.parse(localStorage.getItem(VAULT_KEY)); if (c) VAULT = { items: c.items || {}, cats: c.cats || {} }; } catch (e) {}
+try { const c = JSON.parse(localStorage.getItem(VAULT_KEY)); if (c) VAULT = { items: c.items || {}, cats: c.cats || {}, settings: c.settings || {} }; } catch (e) {}
 try { vaultDirty = JSON.parse(localStorage.getItem(VAULT_DIRTY_KEY)) || {}; } catch (e) {}
 
 // ---------- Règles de rangement (identiques à api/_vault.js) ----------
@@ -56,7 +56,7 @@ function vaultEmojiFor(name) {
 }
 function vaultParse(text) {
     const src = String(text || '');
-    const re = /(https?:\/\/[^\s<>"']+|(?<![\w.@/])(?:www\.)?(?:vm\.|vt\.)?(?:tiktok|instagram|youtube|youtu|facebook|fb|pinterest|vimeo|x|twitter|threads)\.(?:com|be|watch|net|it)\/[^\s<>"']+)/gi;
+    const re = /(https?:\/\/[^\s<>"']+|(?<![\w.@/])(?:www\.)?(?:vm\.|vt\.)?(?:tiktok|instagram|youtube|youtu|facebook|fb|pinterest|pin|vimeo|x|twitter|threads|snapchat|t)\.(?:com|be|watch|net|it|co|fr)\/[^\s<>"']+)/gi;
     const hits = [];
     let m;
     while ((m = re.exec(src))) hits.push({ raw: m[0], start: m.index, end: m.index + m[0].length });
@@ -124,6 +124,12 @@ function vaultEmbed(it) {
     if (ig) return { src: `https://www.instagram.com/${ig[1] === 'p' ? 'p' : 'reel'}/${ig[2]}/embed`, tall: true };
     const vm = url.match(/vimeo\.com\/(\d+)/);
     if (vm) return { src: `https://player.vimeo.com/video/${vm[1]}`, tall: false };
+    const pin = url.match(/pinterest\.[a-z.]+\/pin\/(?:[\w-]*--)?(\d+)/);
+    if (pin) return { src: `https://assets.pinterest.com/ext/embed.html?id=${pin[1]}`, tall: true };
+    const tw = url.match(/(?:x|twitter)\.com\/[\w]+\/status\/(\d+)/);
+    if (tw) return { src: `https://platform.twitter.com/embed/Tweet.html?id=${tw[1]}&theme=dark&dnt=true`, tall: true };
+    if (/facebook\.com\/.*(?:videos?|watch|reel|share\/[rv])|fb\.watch/.test(url))
+        return { src: `https://www.facebook.com/plugins/video.php?href=${encodeURIComponent(url)}&show_text=false`, tall: /reel|share\/r/.test(url) };
     return null;
 }
 
@@ -184,7 +190,7 @@ function attachVaultSync() {
     vaultRef = firebase.database().ref('reelsVault');
     vaultRef.on('value', snap => {
         const d = snap.val() || {};
-        VAULT = { items: d.items || {}, cats: d.cats || {} };
+        VAULT = { items: d.items || {}, cats: d.cats || {}, settings: d.settings || {} };
         Object.entries(vaultDirty).forEach(([p, v]) => vaultSetLocal(p, v));   // mes changements pas encore partis
         vaultLoaded = true;
         vaultPersist();
@@ -192,6 +198,7 @@ function attachVaultSync() {
         vaultMetaSweep();
         if (S.currentView === 'vault') renderVault();
         if (vaultSheetId) renderVaultSheet();
+        if (document.getElementById('vaultAiOverlay')?.classList.contains('active')) renderVaultAi();
     }, err => console.warn('Reels Vault', err && err.code));
 }
 
@@ -236,7 +243,7 @@ function vaultAddText(text, opts = {}) {
         const key = vaultUrlKey(p.url);
         const existing = byKey[key];
         if (existing) {
-            if (pick.slug !== VAULT_INBOX) { vaultEnsureCat(pick); vaultSet(`items/${existing}/cat`, pick.slug); }
+            if (pick.slug !== VAULT_INBOX) { vaultEnsureCat(pick); vaultSet(`items/${existing}/cat`, pick.slug); vaultSet(`items/${existing}/catBy`, 'word'); }
             return { id: existing, cat: pick.slug !== VAULT_INBOX ? pick.slug : VAULT.items[existing].cat, dup: true };
         }
         vaultEnsureCat(pick);
@@ -245,7 +252,7 @@ function vaultAddText(text, opts = {}) {
         vaultSet('items/' + id, {
             url: p.url, platform: vaultPlatform(p.url), title: '', author: '', caption: (opts.caption || '').slice(0, 300),
             thumb: yt ? `https://i.ytimg.com/vi/${yt}/hqdefault.jpg` : '',
-            cat: pick.slug, note: '', seen: false, fav: false, createdAt: Date.now(), via: opts.via || 'app'
+            cat: pick.slug, catBy: pick.slug === VAULT_INBOX ? 'none' : 'word', note: '', seen: false, fav: false, createdAt: Date.now(), via: opts.via || 'app'
         });
         byKey[key] = id;
         vaultFetchMeta(id);
@@ -275,7 +282,43 @@ async function vaultFetchMeta(id, force) {
         if (S.currentView === 'vault') renderVaultGrid();
         if (vaultSheetId === id) renderVaultSheet();
     } catch (e) { /* hors ligne ou aperçu local : la vidéo reste rangée, sans miniature */ }
-    finally { vaultMetaBusy.delete(id); }
+    finally {
+        vaultMetaBusy.delete(id);
+        // Premier rangement par l'IA d'après le titre et la description (le PC écoutera la vidéo ensuite)
+        const cur = VAULT.items[id];
+        if (cur && !cur.ai && vaultHasKey()) setTimeout(() => vaultAnalyze(id), 1200);
+    }
+}
+
+// ---------- IA (Google Gemini, ta clé gratuite : aucun crédit Claude) ----------
+function vaultHasKey() { return !!(VAULT.settings && VAULT.settings.geminiKey); }
+async function vaultApi(action, data = {}) {
+    if (typeof firebase === 'undefined' || !firebase.apps.length || !firebase.auth().currentUser) throw new Error('Connecte-toi avec Google pour utiliser l\'IA');
+    const tok = await firebase.auth().currentUser.getIdToken();
+    // la vidéo doit déjà être enregistrée dans Firebase avant que le serveur la lise
+    if (Object.keys(vaultDirty).length) { vaultFlush(); await new Promise(r => setTimeout(r, 900)); }
+    const r = await fetch('/api/vault-ai', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok }, body: JSON.stringify({ action, ...data }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || j.error) throw new Error(vaultAiError(j.error || 'HTTP ' + r.status));
+    return j;
+}
+function vaultAiError(code) {
+    return ({ nokey: "Ajoute d'abord ta clé Gemini (bouton « Analyse IA »)", badkey: 'Clé Gemini refusée : vérifie-la dans « Analyse IA »', quota: "Quota gratuit de Gemini atteint pour l'instant : réessaie dans un moment" })[code] || code;
+}
+const vaultAiBusy = new Set();
+async function vaultAnalyze(id, manual) {
+    if (vaultAiBusy.has(id) || !VAULT.items[id]) return;
+    vaultAiBusy.add(id);
+    if (vaultSheetId === id) renderVaultSheet();
+    try {
+        const r = await vaultApi('analyze', { id });
+        if (manual) toast(`🤖 Analysée : ${vaultCatEmoji(r.cat)} ${vaultCatName(r.cat)}`);
+    } catch (e) { if (manual) toast(e.message); }
+    finally { vaultAiBusy.delete(id); if (vaultSheetId === id) renderVaultSheet(); }
+}
+async function vaultReanalyze(id) {
+    try { await vaultApi('reset-fail', { id }); } catch (e) {}
+    vaultAnalyze(id, true);
 }
 // Vidéos ajoutées par le bot ou un autre appareil sans titre : on complète doucement
 function vaultMetaSweep() {
@@ -344,6 +387,7 @@ function vaultMove(id, slug) {
     if (!VAULT.items[id]) return;
     if (slug !== VAULT_INBOX && !VAULT.cats[slug]) return;
     vaultSet(`items/${id}/cat`, slug);
+    vaultSet(`items/${id}/catBy`, 'user');
     if (vaultSheetFiling) { toast(`Rangée dans ${vaultCatEmoji(slug)} ${vaultCatName(slug)}`); closeVaultSheet(); }
     else renderVaultSheet();
     renderVault();
@@ -390,6 +434,8 @@ function openVaultSheet(id, filing) {
     renderVaultSheet(true);
     document.getElementById('vaultOverlay').classList.add('active');
     if (it && !it.title) vaultFetchMeta(id);
+    // Lecture directe dans Handy, sans passer par l'appli d'origine
+    if (it && !filing && vaultEmbed(it)) vaultPlay();
 }
 function closeVaultSheet() {
     const ov = document.getElementById('vaultOverlay');
@@ -411,6 +457,8 @@ function renderVaultSheet(fresh) {
     const it = VAULT.items[vaultSheetId];
     if (!box) return;
     if (!it) { closeVaultSheet(); return; }
+    // ne pas effacer ce que tu es en train d'écrire
+    if (!fresh && document.activeElement && box.contains(document.activeElement) && /TEXTAREA|INPUT/.test(document.activeElement.tagName)) return;
     const id = vaultSheetId;
     const pf = VAULT_PF[it.platform] || VAULT_PF.web;
     const em = vaultEmbed(it);
@@ -428,7 +476,7 @@ function renderVaultSheet(fresh) {
         + `<button class="vs-chip inbox${cur === VAULT_INBOX ? ' on' : ''}" onclick="vaultMove('${id}','${VAULT_INBOX}')">📥 À trier</button>`;
     const catBlock = `
         <div class="vs-block">
-            ${vaultSheetFiling ? '' : '<div class="vs-label">Catégorie</div>'}
+            ${vaultSheetFiling ? '' : `<div class="vs-label">Catégorie${it.catBy === 'ai' ? '<span class="vs-aibadge">🤖 choisie par l’IA · touche une autre pour corriger</span>' : ''}</div>`}
             <div class="vs-chips">${chips}</div>
             <div class="vs-newcat">
                 <input id="vaultSheetNewCat" class="qa-input" placeholder="Nouvelle catégorie (ex : motion design)" maxlength="40" onkeydown="if(event.key==='Enter')vaultMoveNew('${id}')">
@@ -462,6 +510,7 @@ function renderVaultSheet(fresh) {
     box.innerHTML = `
         ${savedPlayer ? '<div id="vaultPlayerSlot"></div>' : playerHtml}
         ${info}
+        ${vaultAiBlock(it, id)}
         <div class="vs-actions">
             <a class="btn-primary" href="${escAttr(it.url)}" target="_blank" rel="noopener"><span class="material-icons-outlined">open_in_new</span> Ouvrir dans ${pf.name === 'Lien' ? 'le navigateur' : pf.name}</a>
             <button class="btn${it.fav ? ' on-fav' : ''}" onclick="vaultToggleFav('${id}')" title="Favori"><span class="material-icons-outlined">star</span>${it.fav ? 'Favori' : 'Favori'}</button>
@@ -479,6 +528,36 @@ function renderVaultSheet(fresh) {
     if (savedPlayer) document.getElementById('vaultPlayerSlot').replaceWith(savedPlayer);
 }
 
+function vaultAiBlock(it, id) {
+    const ai = it.ai;
+    const busy = vaultAiBusy.has(id);
+    if (!vaultHasKey() && !ai) {
+        return `<button class="vs-ai vs-ai-off" onclick="openVaultAi()"><span>🤖</span><span><b>Active l'analyse IA</b><small>Une clé Gemini gratuite suffit : l'IA écoute la vidéo, lit la description et la range toute seule.</small></span></button>`;
+    }
+    if (!ai) {
+        const fail = it.aiFail;
+        return `<div class="vs-ai"><div class="vs-ai-head"><b>🤖 Analyse IA</b>${busy ? '<span class="vs-ai-spin">Analyse en cours…</span>' : `<button class="btn" onclick="vaultAnalyze('${id}', true)"><span class="material-icons-outlined">auto_awesome</span> Analyser</button>`}</div>
+            ${fail ? `<p class="vs-ai-fail">Le PC n'a pas pu télécharger la vidéo : ${escHtml(fail.reason || '')}</p>` : '<p class="vs-ai-muted">En attente : ton PC va écouter et regarder la vidéo dès qu’il est allumé.</p>'}</div>`;
+    }
+    const lvl = ai.level === 'full'
+        ? (ai.speech ? 'vidéo écoutée et regardée' : 'vidéo regardée (pas de paroles)')
+        : "d'après le titre et la description · le PC écoutera la vidéo";
+    return `<div class="vs-ai">
+        <div class="vs-ai-head"><b>🤖 Ce que dit la vidéo</b><small>${lvl}</small>
+            <button class="icon-btn" onclick="vaultReanalyze('${id}')" title="Réanalyser" ${busy ? 'disabled' : ''}><span class="material-icons-outlined">${busy ? 'hourglass_empty' : 'refresh'}</span></button></div>
+        ${ai.summary ? `<p class="vs-ai-sum">${escHtml(ai.summary)}</p>` : ''}
+        ${ai.music ? `<p class="vs-ai-music">🎵 ${escHtml(ai.music)}</p>` : ''}
+        ${(ai.keywords || []).length ? `<div class="vs-kw">${ai.keywords.map(k => `<button data-kw="${escAttr(k)}" onclick="vaultSearchFor(this.dataset.kw)">${escHtml(k)}</button>`).join('')}</div>` : ''}
+        ${ai.transcript ? `<details class="vs-caption"><summary>Tout ce qui est dit (${Math.max(1, Math.round(ai.transcript.split(/\s+/).length))} mots)</summary><p>${escHtml(ai.transcript)}</p></details>` : ''}
+    </div>`;
+}
+function vaultSearchFor(q) {
+    closeVaultSheet();
+    vaultQuery = q; vaultFilter = 'all'; vaultMode = 'grid';
+    const inp = document.getElementById('vaultSearch'); if (inp) inp.value = q;
+    renderVault();
+}
+
 // ---------- Catégories : renommer, emoji, supprimer ----------
 function openVaultCat(slug) {
     vaultCatEdit = slug;
@@ -489,6 +568,7 @@ function openVaultCat(slug) {
     const n = vaultItems().filter(it => vaultItemCat(it) === slug).length;
     document.getElementById('vaultCatInfo').textContent = `${n} vidéo${n > 1 ? 's' : ''} dans cette catégorie.`;
     document.getElementById('vaultCatDel').hidden = slug === VAULT_INBOX;
+    const pl = document.getElementById('vaultPlLink'); if (pl) { pl.hidden = true; pl.innerHTML = ''; }
     const picks = ['🎵', '🎬', '🎨', '✂️', '🎥', '📷', '🤖', '💻', '💼', '📚', '💡', '🍳', '💪', '😂', '✈️', '👗', '💃', '🗣️', '❤️', '⭐', '🔥', '🏷️'];
     document.getElementById('vaultCatPicks').innerHTML = picks.map(e => `<button type="button" onclick="document.getElementById('vaultCatEmoji').value='${e}'">${e}</button>`).join('');
     document.getElementById('vaultCatOverlay').classList.add('active');
@@ -549,7 +629,9 @@ function vaultFiltered() {
     if (vaultQuery) {
         const words = vaultNorm(vaultQuery).split(' ').filter(Boolean);
         list = list.filter(it => {
-            const hay = vaultNorm([it.title, it.author, it.note, it.caption, vaultCatName(vaultItemCat(it)), (VAULT_PF[it.platform] || {}).name].join(' '));
+            const ai = it.ai || {};
+            const hay = vaultNorm([it.title, it.author, it.note, it.caption, vaultCatName(vaultItemCat(it)), (VAULT_PF[it.platform] || {}).name,
+                ai.title, ai.summary, (ai.keywords || []).join(' '), ai.music, ai.transcript].join(' '));
             return words.every(w => hay.includes(w));
         });
     }
@@ -562,9 +644,21 @@ function vaultFiltered() {
     return list.sort(by[vaultSort] || by.new);
 }
 
+// Extrait de ce qui est dit autour du mot cherché
+function vaultSnippet(it) {
+    if (!vaultQuery || !(it.ai && it.ai.transcript)) return '';
+    const t = it.ai.transcript, n = vaultNorm(t), w = vaultNorm(vaultQuery).split(' ')[0];
+    const i = w ? n.indexOf(w) : -1;
+    if (i < 0) return '';
+    // vaultNorm garde la longueur à peu près : on coupe autour dans le texte d'origine
+    const a = Math.max(0, i - 50), b = Math.min(t.length, i + w.length + 70);
+    return (a ? '…' : '') + t.slice(a, b).trim() + (b < t.length ? '…' : '');
+}
 function vaultCardHtml(it, showCat) {
     const pf = VAULT_PF[it.platform] || VAULT_PF.web;
     const cat = vaultItemCat(it);
+    const snip = vaultSnippet(it);
+    const ai = it.ai || {};
     return `<article class="vault-card${it.seen ? ' seen' : ''}" onclick="openVaultSheet('${it.id}')" tabindex="0" onkeydown="if(event.key==='Enter')openVaultSheet('${it.id}')">
         <div class="vault-thumb${it.thumb ? '' : ' no-img'}" style="--pf:${pf.color}">
             ${it.thumb ? `<img src="${escAttr(it.thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="vaultThumbErr(this,'${it.id}')">` : ''}
@@ -578,7 +672,7 @@ function vaultCardHtml(it, showCat) {
             <strong>${escHtml(vaultTitle(it))}</strong>
             <small>${it.author ? '@' + escHtml(it.author) + ' · ' : ''}${vaultAgo(it.createdAt)}</small>
             ${showCat ? `<span class="vault-catchip">${vaultCatEmoji(cat)} ${escHtml(vaultCatName(cat))}</span>` : ''}
-            ${it.note ? `<p class="vault-note">${escHtml(it.note)}</p>` : ''}
+            ${snip ? `<p class="vault-snip">🗣️ « ${escHtml(snip)} »</p>` : it.note ? `<p class="vault-note">${escHtml(it.note)}</p>` : ai.summary ? `<p class="vault-aisum">🤖 ${escHtml(ai.summary)}</p>` : ''}
         </div>
     </article>`;
 }
@@ -590,6 +684,9 @@ function renderVault() {
     const cats = vaultCatList();
     if (vaultFilter.startsWith('cat:') && !cats.some(c => 'cat:' + c.slug === vaultFilter)) vaultFilter = 'all';
 
+    const aiBtn = document.getElementById('vaultAiBtn');
+    if (aiBtn) aiBtn.classList.toggle('on', vaultHasKey());
+    if (aiBtn) aiBtn.classList.toggle('pc', typeof vaultPcOnline === 'function' && vaultPcOnline());
     document.getElementById('vaultStats').innerHTML = all.length
         ? `<b>${all.length}</b> vidéo${all.length > 1 ? 's' : ''} · <b>${cats.length}</b> catégorie${cats.length > 1 ? 's' : ''}${unseen ? ` · <b>${unseen}</b> à voir` : ''}`
         : 'Ton coffre à vidéos est vide pour l\'instant.';
@@ -607,7 +704,10 @@ function renderVault() {
 function renderVaultGrid() {
     const box = document.getElementById('vaultGrid');
     if (!box) return;
+    document.querySelectorAll('.vault-mode button').forEach(b => b.classList.toggle('on', b.dataset.mode === vaultMode));
     const all = vaultItems();
+    if (vaultMode === 'graph' && all.length) { renderVaultGraph(box); return; }
+    vaultGraphStop();
     if (!all.length) {
         box.innerHTML = `<div class="vault-empty card">
             <span class="vault-empty-ico">🎬</span>
@@ -665,6 +765,7 @@ function vaultHelpToggle(force) {
     if (!box) return;
     const open = typeof force === 'boolean' ? force : box.hidden;
     box.hidden = !open;
+    const bar = document.querySelector('.vault-helpbar'); if (bar) bar.classList.toggle('open', open);
     try { localStorage.setItem('handy-vault-help', open ? '1' : '0'); } catch (e) {}
 }
 
@@ -673,7 +774,8 @@ if (typeof ESC_CLOSERS === 'object') { ESC_CLOSERS.vaultOverlay = 'closeVaultShe
 (function initVault() {
     const prevHash = typeof openViewFromHash === 'function' ? openViewFromHash : null;
     openViewFromHash = function () { if (location.hash === '#vault') switchView('vault'); else if (prevHash) prevHash(); };
-    try { if (localStorage.getItem('handy-vault-help') === '0') { const h = document.getElementById('vaultHelp'); if (h) h.hidden = true; } } catch (e) {}
+    // Aide ouverte la première fois, puis comme tu l'as laissée
+    try { const h = localStorage.getItem('handy-vault-help'); if (h !== '0') vaultHelpToggle(true); } catch (e) {}
     window.addEventListener('online', vaultFlush);
     vaultPreviewInput();
     // Après main.js (Firebase est démarré par init()) : le vault suit la connexion Google, comme les notes

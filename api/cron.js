@@ -52,12 +52,36 @@ function buildNotification(a) {
   return { title, body: parts.join('\n'), url: `${APP_URL}/#abonnements`, tag: `subs-${new Date().toISOString().slice(0, 10)}` };
 }
 
+// ---------- Reels Vault : résumé du dimanche sur Telegram ----------
+async function vaultWeekly() {
+  const now = new Date(Date.now() + 60 * 60 * 1000);
+  if (now.getUTCDay() !== 0 || !process.env.TELEGRAM_BOT_TOKEN || !process.env.TELEGRAM_CHAT_ID) return;
+  const items = Object.values((await (await fetch(`${FIREBASE_DB_URL}reelsVault/items.json${FB_AUTH}`)).json()) || {}).filter(i => i && i.url);
+  const cats = (await (await fetch(`${FIREBASE_DB_URL}reelsVault/cats.json${FB_AUTH}`)).json()) || {};
+  const week = items.filter(i => (i.createdAt || 0) > Date.now() - 7 * 86400000);
+  const unseen = items.filter(i => !i.seen).length;
+  const esc = v => String(v || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const label = slug => slug === 'a-trier' || !cats[slug] ? '📥 À trier' : `${cats[slug].emoji || '🏷️'} ${cats[slug].name}`;
+  const byCat = {};
+  week.forEach(i => { byCat[i.cat] = (byCat[i.cat] || 0) + 1; });
+  const top = Object.entries(byCat).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([c, n]) => `• ${esc(label(c))} : ${n}`).join('\n');
+  const picks = week.filter(i => i.ai && i.ai.summary).slice(0, 3).map(i => `▶️ <b>${esc((i.title || i.ai.title || '').slice(0, 70))}</b>\n${esc(i.ai.summary.slice(0, 180))}`).join('\n\n');
+  const inbox = items.filter(i => i.cat === 'a-trier' || !cats[i.cat]).length;
+  const msg = `🎬 <b>Reels Vault · ta semaine</b>\n\n${week.length ? `<b>${week.length}</b> vidéo${week.length > 1 ? 's' : ''} ajoutée${week.length > 1 ? 's' : ''} :\n${top}` : 'Aucune vidéo ajoutée cette semaine.'}\n\n👀 <b>${unseen}</b> à voir · 📚 <b>${items.length}</b> au total${inbox ? ` · 📥 <b>${inbox}</b> à trier` : ''}${picks ? `\n\n<b>À retenir</b>\n${picks}` : ''}\n\n<a href="${APP_URL}/#vault">Ouvrir le vault</a>`;
+  await fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ chat_id: process.env.TELEGRAM_CHAT_ID, text: msg, parse_mode: 'HTML', disable_web_page_preview: true })
+  });
+}
+
 export default async function handler(req, res) {
   try {
     // Si CRON_SECRET est défini dans Vercel, seul le cron Vercel peut déclencher l'envoi
     if (process.env.CRON_SECRET && req.headers.authorization !== `Bearer ${process.env.CRON_SECRET}`) {
       return res.status(401).send('Unauthorized');
     }
+    // Le dimanche : résumé de la semaine du Reels Vault sur Telegram (n'empêche jamais les rappels)
+    await vaultWeekly().catch(e => console.error('Résumé vault', e));
     if (!process.env.VAPID_PRIVATE_KEY) return res.status(200).send('VAPID_PRIVATE_KEY manquante dans Vercel');
     webpush.setVapidDetails(APP_URL, VAPID_PUBLIC_KEY, process.env.VAPID_PRIVATE_KEY);
 

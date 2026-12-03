@@ -1,0 +1,128 @@
+// ==================== REELS VAULT : IA (Google Gemini) ====================
+// POST /api/vault-ai  { action, ... }
+//   analyze  : range une vidéo (texte seul depuis l'app, ou audio + images envoyés par le PC)
+//   ask      : « pose une question à ton vault »
+//   playlist : crée une page publique avec les vidéos d'une catégorie
+//   testkey  : vérifie la clé Gemini
+//   queue / fail : réservés au programme du PC (handy_worker.py), qui télécharge les vidéos
+// Accès : ton compte Google (jeton Firebase de l'app) ou le jeton du PC (reelsVault/settings/workerToken).
+import { fbGet, fbPut, fbPatch, gemini, analysisPrompt, applyAnalysis, FB_URL } from './_vault.js';
+
+const APP_URL = 'https://bambie-237-iq.vercel.app';
+
+async function isOwner(req) {
+  const h = String(req.headers.authorization || '');
+  const tok = h.startsWith('Bearer ') ? h.slice(7) : '';
+  if (!tok) return false;
+  // Les règles Firebase n'ouvrent reelsVault qu'au propriétaire : si la lecture passe, c'est lui.
+  const r = await fetch(`${FB_URL}reelsVault/settings/ping.json?auth=${encodeURIComponent(tok)}`).catch(() => null);
+  return !!(r && r.ok);
+}
+
+function catNamesOf(cats) { return Object.entries(cats || {}).filter(([s]) => s !== 'a-trier').map(([, c]) => c.name).filter(Boolean); }
+
+async function analyze(id, body, settings) {
+  const item = await fbGet(`reelsVault/items/${id}`);
+  if (!item) return { error: 'vidéo introuvable' };
+  const cats = (await fbGet('reelsVault/cats')) || {};
+  const full = !!(body.audio || (body.frames && body.frames.length));
+  const parts = [{ text: analysisPrompt({ ...item, extraDesc: body.extraDesc }, catNamesOf(cats), full ? 'full' : 'text') }];
+  if (body.audio) parts.push({ inline_data: { mime_type: body.audioMime || 'audio/mp3', data: body.audio } });
+  (body.frames || []).slice(0, 6).forEach(f => parts.push({ inline_data: { mime_type: 'image/jpeg', data: f } }));
+  const { data, model } = await gemini(settings.geminiKey, parts, { maxTokens: full ? 6000 : 1500 });
+  const patch = await applyAnalysis(id, item, cats, data, full ? 'full' : 'text', model);
+  if (full) await fbPut(`reelsVault/items/${id}/aiFail`, null);
+  return { ok: true, cat: patch.cat || item.cat, ai: patch.ai };
+}
+
+async function ask(question, settings) {
+  const items = (await fbGet('reelsVault/items')) || {};
+  const cats = (await fbGet('reelsVault/cats')) || {};
+  const lines = Object.entries(items).filter(([, it]) => it && it.url).map(([id, it]) => {
+    const ai = it.ai || {};
+    return `[${id}] ${it.title || ai.title || ''} | catégorie : ${(cats[it.cat] || {}).name || 'À trier'} | @${it.author || ''} | ${it.url}
+résumé : ${ai.summary || ''} | mots-clés : ${(ai.keywords || []).join(', ')}${ai.music ? ' | musique : ' + ai.music : ''}${it.note ? ' | ma note : ' + it.note : ''}
+paroles : ${(ai.transcript || '').slice(0, 900)}`;
+  });
+  if (!lines.length) return { answer: "Ton vault est vide pour l'instant : ajoute des vidéos et je pourrai répondre.", ids: [] };
+  const prompt = `Tu es l'assistant du coffre à vidéos personnel de l'utilisateur. Réponds en français, de façon concrète et courte (5 à 10 lignes max), UNIQUEMENT à partir des fiches ci-dessous. Cite les noms, outils, lieux, prix, étapes tels qu'ils apparaissent. Si rien ne répond à la question, dis-le simplement, sans inventer.
+Indique les vidéos utilisées par leur identifiant entre crochets.
+
+Question : ${question}
+
+Fiches :
+${lines.join('\n\n').slice(0, 400000)}
+
+Réponds en JSON : {"answer":"ta réponse (tu peux utiliser des tirets pour les listes)","ids":["identifiants des vidéos utilisées, de la plus utile à la moins utile"]}`;
+  const { data } = await gemini(settings.geminiKey, [{ text: prompt }], { maxTokens: 1500 });
+  return { answer: String(data.answer || ''), ids: (data.ids || []).map(String).filter(id => items[id]).slice(0, 8) };
+}
+
+async function playlist(cat) {
+  const items = (await fbGet('reelsVault/items')) || {};
+  const cats = (await fbGet('reelsVault/cats')) || {};
+  const c = cat === 'a-trier' ? { name: 'À trier', emoji: '📥' } : cats[cat];
+  if (!c) return { error: 'catégorie introuvable' };
+  const list = Object.values(items).filter(it => it && it.url && (it.cat === cat))
+    .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
+    .map(it => ({ url: it.url, title: it.title || (it.ai || {}).title || '', author: it.author || '', thumb: it.thumb || '', platform: it.platform || 'web', summary: (it.ai || {}).summary || '' }));
+  const pid = 'p' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-3);
+  await fbPut(`reelsVault/playlists/${pid}`, { name: c.name, emoji: c.emoji || '', cat, items: list, createdAt: Date.now() });
+  return { url: `${APP_URL}/api/vault-playlist?id=${pid}`, count: list.length };
+}
+
+export default async function handler(req, res) {
+  if (req.method !== 'POST') return res.status(405).json({ error: 'POST seulement' });
+  const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
+  const action = body.action;
+  try {
+    const settings = (await fbGet('reelsVault/settings')) || {};
+    const workerOk = !!settings.workerToken && req.headers['x-worker'] === settings.workerToken;
+    const owner = workerOk ? false : await isOwner(req);
+    if (!workerOk && !owner) return res.status(401).json({ error: 'non autorisé' });
+
+    if (workerOk) {
+      await fbPut('reelsVault/settings/workerSeen', Date.now());
+      if (action === 'queue') {
+        if (!settings.geminiKey) return res.status(200).json({ items: [], reason: 'pas de clé Gemini' });
+        const items = (await fbGet('reelsVault/items')) || {};
+        const todo = Object.entries(items)
+          .filter(([, it]) => it && it.url && !(it.ai && it.ai.level === 'full') && !((it.aiFail || {}).n >= 3) && !it.aiSkip)
+          .sort((a, b) => (b[1].createdAt || 0) - (a[1].createdAt || 0))
+          .slice(0, 5).map(([id, it]) => ({ id, url: it.url, platform: it.platform }));
+        return res.status(200).json({ items: todo });
+      }
+      if (action === 'fail') {
+        const cur = (await fbGet(`reelsVault/items/${body.id}/aiFail`)) || { n: 0 };
+        await fbPut(`reelsVault/items/${body.id}/aiFail`, { n: (cur.n || 0) + 1, reason: String(body.reason || '').slice(0, 200), at: Date.now() });
+        // Au moins un rangement d'après le texte (+ la description récupérée par le PC)
+        const item = await fbGet(`reelsVault/items/${body.id}`);
+        if (item && !item.ai && settings.geminiKey) await analyze(body.id, { extraDesc: body.extraDesc }, settings).catch(() => {});
+        return res.status(200).json({ ok: true });
+      }
+    }
+
+    if (action === 'analyze') {
+      if (!settings.geminiKey) return res.status(200).json({ error: 'nokey' });
+      if (!body.id) return res.status(400).json({ error: 'id manquant' });
+      return res.status(200).json(await analyze(body.id, body, settings));
+    }
+    if (!owner) return res.status(401).json({ error: 'non autorisé' });
+    if (action === 'ask') {
+      if (!settings.geminiKey) return res.status(200).json({ error: 'nokey' });
+      return res.status(200).json(await ask(String(body.question || '').slice(0, 500), settings));
+    }
+    if (action === 'playlist') return res.status(200).json(await playlist(String(body.cat || '')));
+    if (action === 'testkey') {
+      if (!settings.geminiKey) return res.status(200).json({ error: 'nokey' });
+      const { text, model } = await gemini(settings.geminiKey, [{ text: 'Réponds juste : OK' }], { json: false, maxTokens: 20 });
+      await fbPatch('reelsVault/settings', { keyOk: Date.now(), model });
+      return res.status(200).json({ ok: /ok/i.test(text), model });
+    }
+    if (action === 'reset-fail' && body.id) { await fbPatch(`reelsVault/items/${body.id}`, { aiFail: null, aiSkip: null, ai: null }); return res.status(200).json({ ok: true }); }
+    return res.status(400).json({ error: 'action inconnue' });
+  } catch (e) {
+    const msg = String(e && e.message || e);
+    return res.status(200).json({ error: /API key|API_KEY/i.test(msg) ? 'badkey' : /quota|429|RESOURCE_EXHAUSTED/i.test(msg) ? 'quota' : msg.slice(0, 200) });
+  }
+}

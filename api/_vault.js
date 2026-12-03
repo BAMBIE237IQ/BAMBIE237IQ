@@ -42,7 +42,7 @@ async function get(url, opts = {}, ms = 7000) {
 }
 
 async function resolveShort(url) {
-  if (!/\/\/(vm|vt)\.tiktok\.com|tiktok\.com\/t\/|pin\.it\/|fb\.watch\/|instagr\.am\//.test(url)) return url;
+  if (!/\/\/(vm|vt)\.tiktok\.com|tiktok\.com\/t\/|pin\.it\/|fb\.watch\/|instagr\.am\/|\/\/t\.co\/|snapchat\.com\/t\/|facebook\.com\/share\//.test(url)) return url;
   try { const r = await get(url, { headers: { 'User-Agent': UA_BROWSER } }); return r.url || url; } catch (e) { return url; }
 }
 
@@ -73,6 +73,7 @@ function oembedUrl(platform, url) {
   if (platform === 'youtube') return `https://www.youtube.com/oembed?format=json&url=${u}`;
   if (platform === 'vimeo') return `https://vimeo.com/api/oembed.json?url=${u}`;
   if (platform === 'x') return `https://publish.twitter.com/oembed?omit_script=1&url=${u}`;
+  if (platform === 'pinterest') return `https://www.pinterest.com/oembed.json?url=${u}`;
   return '';
 }
 
@@ -133,6 +134,7 @@ export async function vaultMeta(rawUrl) {
   }
   // Titres d'Instagram du genre « 12K likes, 30 comments - nom on …: "texte" »
   out.title = out.title.replace(/^[\d.,KkMm\s]+ (?:likes?|J’aime|J'aime), [\d.,KkMm\s]+ comment\w* - /i, '')
+    .replace(/^[\d.,\s]+[KkMm]?\s*(?:vues|views)[^|]*\|\s*/i, '')
     .replace(/^[\w.]+ (?:on|sur) Instagram ?: ?["“]?/i, '').replace(/["”]$/, '').replace(/\s+/g, ' ').trim().slice(0, 220);
   out.author = String(out.author).replace(/^@/, '').trim().slice(0, 60);
   return out;
@@ -163,7 +165,7 @@ export function vaultEmoji(name) {
 // s'il n'y a rien après, un mot court écrit AVANT le lien compte aussi.
 export function vaultParse(text) {
   const src = String(text || '');
-  const re = /(https?:\/\/[^\s<>"']+|(?<![\w.@/])(?:www\.)?(?:vm\.|vt\.)?(?:tiktok|instagram|youtube|youtu|facebook|fb|pinterest|vimeo|x|twitter|threads)\.(?:com|be|watch|net|it)\/[^\s<>"']+)/gi;
+  const re = /(https?:\/\/[^\s<>"']+|(?<![\w.@/])(?:www\.)?(?:vm\.|vt\.)?(?:tiktok|instagram|youtube|youtu|facebook|fb|pinterest|pin|vimeo|x|twitter|threads|snapchat|t)\.(?:com|be|watch|net|it|co|fr)\/[^\s<>"']+)/gi;
   const hits = [];
   let m;
   while ((m = re.exec(src))) hits.push({ raw: m[0], start: m.index, end: m.index + m[0].length });
@@ -193,4 +195,88 @@ export function vaultPickCat(label, cats) {
   }
   const name = label.charAt(0).toUpperCase() + label.slice(1);
   return { slug: vaultSlug(label), name, isNew: true };
+}
+
+// ==================== IA (Google Gemini, clé gratuite) ====================
+// La clé est rangée par toi dans Handy (Reels Vault → Analyse IA) : reelsVault/settings/geminiKey.
+// Rien ne passe par Claude.
+export const FB_URL = 'https://bambie237iq-default-rtdb.firebaseio.com/';
+export const FB_AUTH = process.env.FIREBASE_DB_SECRET ? `?auth=${encodeURIComponent(process.env.FIREBASE_DB_SECRET)}` : '';
+export async function fbGet(path) { const r = await fetch(`${FB_URL}${path}.json${FB_AUTH}`); return r.ok ? r.json() : null; }
+export async function fbPut(path, val) { return fetch(`${FB_URL}${path}.json${FB_AUTH}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(val) }); }
+export async function fbPatch(path, val) { return fetch(`${FB_URL}${path}.json${FB_AUTH}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(val) }); }
+
+const GEMINI_MODELS = ['gemini-flash-latest', 'gemini-2.5-flash', 'gemini-2.0-flash'];
+export async function gemini(key, parts, { json = true, maxTokens = 4096 } = {}) {
+  let lastErr = '';
+  for (const model of GEMINI_MODELS) {
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [{ role: 'user', parts }],
+        generationConfig: { temperature: 0.2, maxOutputTokens: maxTokens, ...(json ? { responseMimeType: 'application/json' } : {}) }
+      })
+    });
+    const j = await r.json().catch(() => ({}));
+    if (r.ok) {
+      const txt = (((j.candidates || [])[0] || {}).content || { parts: [] }).parts.map(p => p.text || '').join('');
+      if (!json) return { text: txt, model };
+      try { return { data: JSON.parse(txt.replace(/^```(?:json)?\s*|\s*```$/g, '')), model }; }
+      catch (e) { lastErr = 'réponse illisible'; continue; }
+    }
+    lastErr = (j.error && j.error.message) || `HTTP ${r.status}`;
+    if (r.status === 400 && /API key/i.test(lastErr)) break;      // clé fausse : inutile d'essayer d'autres modèles
+    if (r.status !== 404 && r.status !== 429 && r.status !== 503) break;
+  }
+  throw new Error(lastErr || 'Gemini indisponible');
+}
+
+// Prompt d'analyse : catégorie + résumé concret + mots-clés + transcription
+export function analysisPrompt(item, catNames, mode) {
+  return `Tu ranges des vidéos sauvegardées (TikTok, Reels, Shorts, Pinterest, X, Facebook, Snapchat) dans le coffre personnel d'un créateur francophone.
+${mode === 'full' ? "Tu reçois l'AUDIO de la vidéo et quelques IMAGES tirées de la vidéo. Écoute ce qui est dit, regarde les images (texte affiché à l'écran, logiciel montré, plat, lieu, style visuel) : si la vidéo n'a pas de paroles, base-toi sur les images, la musique et la description." : "Tu n'as que le titre et la description (pas le son) : déduis au mieux."}
+
+Lien : ${item.url}
+Plateforme : ${item.platform || ''}
+Auteur : ${item.author || ''}
+Titre / description : ${(item.title || '').slice(0, 1500)}
+Texte partagé : ${(item.caption || '').slice(0, 800)}
+${item.extraDesc ? 'Description complète : ' + String(item.extraDesc).slice(0, 2500) : ''}
+
+Catégories existantes : ${catNames.length ? catNames.join(' | ') : '(aucune)'}
+
+Règles :
+- "category" : reprends EXACTEMENT une catégorie existante si elle convient. Sinon crée-en une courte (1 à 3 mots, en français, générale et réutilisable, ex : "Musique", "Motion design", "Cuisine", "Business"). Jamais "Divers".
+- "summary" : 2 à 4 phrases CONCRÈTES en français : ce qu'on apprend ou voit, avec les noms cités (outils, logiciels, sons/musiques, lieux, prix, étapes). Pas de généralités.
+- "keywords" : 4 à 8 mots-clés courts en français (thèmes, outils, noms), sans #.
+- "title" : un titre court et parlant en français (max 70 caractères).
+- "transcript" : ${mode === 'full' ? "la transcription fidèle de ce qui est dit (langue d'origine), vide s'il n'y a pas de paroles. Maximum 3500 caractères." : 'chaîne vide.'}
+- "music" : le titre / l'artiste de la musique si tu le reconnais ou s'il est affiché, sinon "".
+- "speech" : true s'il y a des paroles, sinon false.
+
+Réponds uniquement en JSON : {"category":"","title":"","summary":"","keywords":[],"transcript":"","music":"","speech":false}`;
+}
+
+// Applique le résultat : la catégorie choisie à la main (ou par un mot) n'est jamais changée par l'IA
+export async function applyAnalysis(id, item, cats, data, mode, model) {
+  const ai = {
+    level: mode, at: Date.now(), model,
+    title: String(data.title || '').slice(0, 120),
+    summary: String(data.summary || '').slice(0, 1200),
+    keywords: (Array.isArray(data.keywords) ? data.keywords : []).map(k => String(k).replace(/^#/, '').trim()).filter(Boolean).slice(0, 10),
+    transcript: String(data.transcript || '').slice(0, 6000),
+    music: String(data.music || '').slice(0, 120),
+    speech: !!data.speech,
+    suggested: String(data.category || '').slice(0, 40)
+  };
+  const patch = { ai };
+  if (!item.title && ai.title) patch.title = ai.title;
+  const locked = item.catBy === 'user' || item.catBy === 'word';
+  if (!locked && ai.suggested) {
+    const pick = vaultPickCat(ai.suggested, cats);
+    if (pick.isNew) { await fbPut(`reelsVault/cats/${pick.slug}`, { name: pick.name, emoji: vaultEmoji(pick.name), createdAt: Date.now(), byAI: true }); cats[pick.slug] = { name: pick.name }; }
+    patch.cat = pick.slug; patch.catBy = 'ai';
+  }
+  await fbPatch(`reelsVault/items/${id}`, patch);
+  return patch;
 }

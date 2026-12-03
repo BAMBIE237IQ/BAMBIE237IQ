@@ -430,17 +430,19 @@
                 <p class="vault-stats" id="vaultStats"></p>
             </div>
             <div class="section-actions">
-                <button class="btn" onclick="vaultHelpToggle()"><span class="material-icons-outlined">smartphone</span> Depuis mon téléphone</button>
+                <button class="btn vault-aibtn" id="vaultAiBtn" onclick="openVaultAi()"><span class="material-icons-outlined">auto_awesome</span> Analyse IA<i class="vault-aidot"></i></button>
             </div>
         </div>
 
-        <div class="vault-help card" id="vaultHelp">
-            <button class="icon-btn vault-help-x" onclick="vaultHelpToggle(false)" aria-label="Masquer"><span class="material-icons-outlined">close</span></button>
-            <strong>Ranger une vidéo sans ouvrir Handy</strong>
+        <button class="vault-helpbar" onclick="vaultHelpToggle()">
+            <span>💡</span><b>Comment ça marche</b><span class="vault-helpbar-new">Nouveau : l'IA écoute tes vidéos · graphe · questions · playlists</span><span class="material-icons-outlined">expand_more</span>
+        </button>
+        <div class="vault-help card" id="vaultHelp" hidden>
             <div class="vault-help-grid">
-                <div><span class="vh-n">1</span><b>Bouton Partager</b><p>Installe Handy depuis Chrome (menu ⋮ → <i>Installer l'application</i>). Ensuite, sur TikTok, Instagram ou YouTube : <i>Partager → Handy</i>. Tu choisis la catégorie d'un toucher.</p></div>
-                <div><span class="vh-n">2</span><b>Telegram</b><p>Envoie le lien à ton bot Handy, suivi d'un mot : <code>https://… musique</code>. Pour changer la catégorie après coup, réponds au message du bot avec le bon mot.</p></div>
-                <div><span class="vh-n">3</span><b>Ici</b><p>Colle un ou plusieurs liens dans la barre ci-dessous, chacun suivi de sa catégorie. Sans mot, la vidéo va dans 📥 À trier.</p></div>
+                <div><span class="vh-n">1</span><b>Ajoute un lien</b><p>Colle un lien TikTok, Instagram, YouTube, Pinterest, X, Facebook ou Snapchat. Écris un mot après (<code>musique</code>) pour choisir la catégorie toi-même : ton choix passe toujours en premier.</p></div>
+                <div><span class="vh-n">2</span><b>L'IA range le reste</b><p>Sans mot, l'IA (Gemini, ta clé gratuite, aucun crédit Claude) lit le titre et la description et range la vidéo. Puis ton PC l'écoute et la regarde : résumé, mots-clés, tout ce qui est dit, la musique.</p></div>
+                <div><span class="vh-n">3</span><b>Depuis le téléphone</b><p><i>Partager → Handy</i> (Handy installée depuis Chrome) ou envoie le lien au bot Telegram. Pour corriger une catégorie, réponds au message du bot avec le bon mot.</p></div>
+                <div><span class="vh-n">4</span><b>Retrouve tout</b><p>Lis les vidéos ici même, cherche un mot <b>prononcé</b> dans une vidéo, pose une question au vault, explore le <b>graphe</b>, et partage une catégorie en playlist. Le dimanche, résumé de ta semaine sur Telegram.</p></div>
             </div>
         </div>
 
@@ -454,8 +456,16 @@
             <div class="vault-preview" id="vaultPreview"></div>
         </div>
 
+        <div class="vault-ask">
+            <span class="vault-ask-ico">🤖</span>
+            <input id="vaultAskInput" type="text" autocomplete="off" enterkeyhint="send" placeholder="Pose une question à ton vault : « quels sons pour un montage dynamique ? »" onkeydown="if(event.key==='Enter'){event.preventDefault();vaultAsk()}">
+            <button class="btn" onclick="vaultAsk()"><span class="material-icons-outlined">send</span><span>Demander</span></button>
+        </div>
+        <div class="vault-answer card" id="vaultAnswer" hidden></div>
+
         <div class="vault-tools">
-            <label class="vault-search"><span class="material-icons-outlined">search</span><input type="search" placeholder="Chercher un titre, un compte, une note…" oninput="vaultSearchInput(this)"></label>
+            <label class="vault-search"><span class="material-icons-outlined">search</span><input id="vaultSearch" type="search" placeholder="Chercher un titre, un mot prononcé, une note…" oninput="vaultSearchInput(this)"></label>
+            <div class="vault-mode" role="group" aria-label="Affichage"><button data-mode="grid" onclick="setVaultMode('grid')" title="Grille"><span class="material-icons-outlined">grid_view</span><span>Grille</span></button><button data-mode="graph" onclick="setVaultMode('graph')" title="Graphe"><span class="material-icons-outlined">hub</span><span>Graphe</span></button></div>
             <select class="vault-sort" onchange="setVaultSort(this.value)" aria-label="Trier">
                 <option value="new">Plus récentes</option>
                 <option value="unseen">À voir d'abord</option>
@@ -755,6 +765,7 @@
     <script src="js/brands.js"></script>
     <script src="js/notes.js"></script>
     <script src="js/vault.js"></script>
+    <script src="js/vault-pro.js"></script>
     <script src="js/main.js"></script>
 
     <!-- ===== MOBILE BOTTOM NAV ===== -->
@@ -817,10 +828,23 @@
             <div class="vault-cat-picks" id="vaultCatPicks"></div>
             <p class="vault-cat-info"><span id="vaultCatInfo"></span> Donner le nom d'une catégorie existante les fusionne.</p>
             <button class="qa-save" onclick="saveVaultCat()">Enregistrer</button>
+            <p class="vault-pl-link" id="vaultPlLink" hidden></p>
             <div class="vault-cat-more">
-                <button class="btn" onclick="copyVaultCatLinks()"><span class="material-icons-outlined">content_copy</span> Copier tous les liens</button>
+                <button class="btn" id="vaultPlBtn" onclick="vaultMakePlaylist()"><span class="material-icons-outlined">share</span> Playlist à partager</button>
+                <button class="btn" onclick="copyVaultCatLinks()"><span class="material-icons-outlined">content_copy</span> Copier les liens</button>
                 <button class="btn danger" id="vaultCatDel" onclick="deleteVaultCat()"><span class="material-icons-outlined">delete</span> Supprimer</button>
             </div>
+        </div>
+    </div>
+
+    <div class="qa-overlay" id="vaultAiOverlay" onclick="if(event.target===this)closeVaultAi()">
+        <div class="qa-sheet vault-ai-sheet" role="dialog" aria-modal="true" aria-labelledby="vaultAiTitle">
+            <div class="qa-head">
+                <span style="width:44px"></span>
+                <h2 id="vaultAiTitle">🤖 Analyse IA</h2>
+                <button class="icon-btn" onclick="closeVaultAi()" aria-label="Fermer"><span class="material-icons-outlined">close</span></button>
+            </div>
+            <div id="vaultAiBody" class="vault-ai-body"></div>
         </div>
     </div>
 
