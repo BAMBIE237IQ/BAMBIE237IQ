@@ -29,6 +29,7 @@
     <link rel="stylesheet" href="css/theme.css">
     <link rel="stylesheet" href="css/anim.css">
     <link rel="stylesheet" href="css/vault.css">
+    <link rel="stylesheet" href="css/factures.css">
     <link rel="stylesheet" href="css/notes.css">
     <link rel="stylesheet" href="css/sub-settings.css">
     <link rel="stylesheet" href="css/subs-pc.css">
@@ -96,6 +97,10 @@
             <button class="nav-tab" data-view="vault" onclick="switchView('vault')">
                 <span class="material-icons-outlined">video_library</span>
                 Reels Vault
+            </button>
+            <button class="nav-tab" data-view="factures" onclick="switchView('factures')">
+                <span class="material-icons-outlined">bolt</span>
+                Factures
             </button>
             <button class="nav-tab" data-view="hub" onclick="switchView('hub')">
                 <span class="material-icons-outlined">smart_toy</span>
@@ -489,6 +494,47 @@
         <div id="vaultGrid"></div>
     </div>
 
+    <!-- ===== FACTURES D'ÉLECTRICITÉ (Word + photos des compteurs + Gemini) ===== -->
+    <div id="facturesView" class="view">
+        <div class="section-header">
+            <div>
+                <h2 class="section-title"><span class="material-icons-outlined">bolt</span> Factures d'électricité</h2>
+                <p class="fx-sub" id="fxKeyState"></p>
+            </div>
+            <div class="section-actions">
+                <button class="btn" onclick="fxOpenSettings()"><span class="material-icons-outlined">tune</span> Réglages</button>
+            </div>
+        </div>
+        <div class="fx-steps">
+            <div class="card fx-card">
+                <div class="fx-card-head"><h3><span class="fx-n">1</span> Mes factures Word du mois passé</h3>
+                    <label class="btn-primary fx-file"><span class="material-icons-outlined">upload_file</span> Importer (.docx)<input type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" multiple onchange="fxImportDocx([...this.files]);this.value=''"></label></div>
+                <div id="fxDocs"></div>
+            </div>
+            <div class="card fx-card">
+                <div class="fx-card-head"><h3><span class="fx-n">2</span> Photos des compteurs de ce mois</h3>
+                    <div class="fx-row">
+                        <label class="btn fx-file"><span class="material-icons-outlined">photo_camera</span> Prendre<input type="file" accept="image/*" capture="environment" onchange="fxAddPhotos([...this.files]);this.value=''"></label>
+                        <label class="btn-primary fx-file"><span class="material-icons-outlined">add_photo_alternate</span> Choisir des photos<input type="file" accept="image/*" multiple onchange="fxAddPhotos([...this.files]);this.value=''"></label>
+                    </div></div>
+                <p class="fx-help">Gemini lit la référence et tous les chiffres ; Handy retire le dernier chiffre à droite. Tu peux corriger chaque valeur. Touche une photo pour <b>encadrer</b> les informations et apprendre au modèle où regarder.</p>
+                <div id="fxPhotos"></div>
+                <button class="btn-primary fx-gen" id="fxGenBtn" onclick="fxGenerate()"><span class="material-icons-outlined">bolt</span> Générer les factures du mois</button>
+            </div>
+            <div class="card fx-card" id="fxResults" hidden></div>
+            <div class="card fx-card">
+                <div class="fx-card-head"><h3><span class="material-icons-outlined">psychology</span> Ce que le modèle a appris</h3></div>
+                <p class="fx-help">Chaque modèle = une photo avec tes carrés et tes précisions. Il est envoyé à Gemini avec les nouvelles photos du même compteur (le « modèle général » sert pour tous).</p>
+                <div id="fxModels"></div>
+            </div>
+            <div class="card fx-card">
+                <div class="fx-card-head"><h3><span class="material-icons-outlined">picture_as_pdf</span> Convertir un Word en PDF</h3>
+                    <label class="btn fx-file"><span class="material-icons-outlined">upload_file</span> Choisir un .docx<input type="file" accept=".docx" onchange="fxConvertFile(this.files);this.value=''"></label></div>
+                <p class="fx-help">N'importe quel document Word : aperçu, puis PDF en un clic.</p>
+            </div>
+        </div>
+    </div>
+
     <!-- ===== CALENDAR VIEW ===== -->
     <div id="calendarView" class="view">
         <div class="section-title" style="margin-bottom: 20px;"><span class="material-icons-outlined">format_list_bulleted</span> Journal de bord</div>
@@ -778,6 +824,8 @@
     <script src="js/notes.js"></script>
     <script src="js/vault.js"></script>
     <script src="js/vault-pro.js"></script>
+    <script src="js/factures-docx.js"></script>
+    <script src="js/factures.js"></script>
     <script src="js/nav-order.js"></script>
     <script src="js/hub-ia.js"></script>
     <script src="hub/assets/js/dictation.js"></script>
@@ -815,6 +863,44 @@
             <div class="pc-top"><span id="pcSummary"></span><button class="pc-show" id="pcShowBtn" onclick="togglePcShow()"></button></div>
             <p class="pc-hint">Choisis un service, puis un compte : tu vois ses profils et leurs codes. Tout est enregistré dès que tu quittes une case.</p>
             <div id="pcBody" class="pc-body"></div>
+        </div>
+    </div>
+
+    <!-- ===== FACTURES : aperçu Word / éditeur de carrés / réglages ===== -->
+    <div class="fx-overlay" id="fxPreviewOverlay">
+        <div class="fx-ov-bar"><b id="fxPreviewTitle">Aperçu</b>
+            <button class="btn" onclick="fxPreviewWord()"><span class="material-icons-outlined">description</span> Word</button>
+            <button class="btn-primary" onclick="fxPreviewPdf()"><span class="material-icons-outlined">picture_as_pdf</span> PDF</button>
+            <button class="icon-btn" onclick="fxClosePreview()" aria-label="Fermer"><span class="material-icons-outlined">close</span></button></div>
+        <div class="fx-preview-body" id="fxPreviewBody"></div>
+    </div>
+    <div class="fx-overlay" id="fxEditorOverlay">
+        <div class="fx-ov-bar"><b>Encadrer et apprendre</b>
+            <button class="btn" onclick="fxSaveEditor(false)"><span class="material-icons-outlined">save</span> Enregistrer</button>
+            <button class="btn-primary" onclick="fxSaveEditor(true)"><span class="material-icons-outlined">refresh</span> Enregistrer et relire</button>
+            <button class="icon-btn" onclick="fxCloseEditor()" aria-label="Fermer"><span class="material-icons-outlined">close</span></button></div>
+        <div class="fx-ed">
+            <div class="fx-ed-left">
+                <div class="fx-ed-types" id="fxEdTypes">
+                    <button data-type="ref" onclick="fxSetBoxType('ref')" style="--c:#3b9bff">Référence</button>
+                    <button data-type="index" onclick="fxSetBoxType('index')" style="--c:#3ddc84">Cadran (index)</button>
+                    <button data-type="last" onclick="fxSetBoxType('last')" style="--c:#ff4d5a">Dernier chiffre</button>
+                    <button data-type="other" onclick="fxSetBoxType('other')" style="--c:#ffc53d">Autre</button>
+                </div>
+                <div class="fx-ed-stage"><img id="fxEdImg" alt=""><div class="fx-ed-layer" id="fxEdLayer"></div></div>
+            </div>
+            <div class="fx-ed-right">
+                <label>Ce modèle sert pour<select class="qa-input" id="fxEdRef"></select></label>
+                <label class="fx-check" id="fxEdSaveModelRow"><input type="checkbox" id="fxEdSaveModel" checked> Garder comme modèle pour les prochains mois</label>
+                <div id="fxEdList"></div>
+                <label>Précisions générales pour le modèle<textarea class="qa-input" id="fxEdNote" rows="3" placeholder="Ex : la référence est l'étiquette blanche sous le cadran ; le dernier chiffre est sur fond rouge."></textarea></label>
+            </div>
+        </div>
+    </div>
+    <div class="fx-overlay fx-ov-small" id="fxSettingsOverlay" onclick="if(event.target===this)fxCloseSettings()">
+        <div class="fx-settings">
+            <div class="fx-ov-bar"><b>Réglages des factures</b><button class="btn-primary" onclick="fxSaveSettings()">Enregistrer</button><button class="icon-btn" onclick="fxCloseSettings()" aria-label="Fermer"><span class="material-icons-outlined">close</span></button></div>
+            <div id="fxSettingsForm" class="fx-settings-form"></div>
         </div>
     </div>
 
@@ -898,6 +984,7 @@
                 <button onclick="closeMoreMenu();switchView('calendar')" data-view="calendar"><span class="material-icons-outlined">format_list_bulleted</span>Journal de bord</button>
                 <button onclick="closeMoreMenu();switchView('fitness')" data-view="fitness"><span class="material-icons-outlined">fitness_center</span>Santé</button>
                 <button onclick="closeMoreMenu();switchView('vault')" data-view="vault"><span class="material-icons-outlined">video_library</span>Reels Vault</button>
+                <button onclick="closeMoreMenu();switchView('factures')" data-view="factures"><span class="material-icons-outlined">bolt</span>Factures</button>
                 <button onclick="closeMoreMenu();switchView('hub')" data-view="hub"><span class="material-icons-outlined">smart_toy</span>Hub IA</button>
                 <button class="more-app more-notes" onclick="closeMoreMenu();switchView('notes')" data-view="notes"><span class="material-icons-outlined">sticky_note_2</span>Notes<small>Carnets, listes, idées, dictée</small></button>
                 <a class="more-app" data-view="fluent" href="/fluent/"><span class="material-icons-outlined">translate</span>Fluent90<small>Mon appli d'anglais</small><span class="material-icons-outlined more-app-go">open_in_new</span></a>

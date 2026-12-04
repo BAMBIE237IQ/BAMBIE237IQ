@@ -160,5 +160,6 @@ renderJournal();
     else if (S.currentView==='finance' || S.currentView==='finance2') renderFinance();
     else if (S.currentView==='subscriptions') renderSubscriptions();
     else if (S.currentView==='vault') renderVault();
+    else if (S.currentView==='factures' && typeof renderFactures === 'function') renderFactures();
     else if (S.currentView==='hub' && typeof renderHubIA === 'function') renderHubIA();
 }
