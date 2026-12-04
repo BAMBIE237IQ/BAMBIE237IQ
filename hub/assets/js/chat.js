@@ -151,7 +151,9 @@
         var proj = s.is_self_app ? "Hub" : s.project;
         var full = s.project + "/" + s.file_path + ":" + s.start_line;
         return '<span class="badge' + (s.is_self_app ? " self" : "") + '" title="' + esc(full) + " (similarité " + s.score + ') — clic pour copier" data-copy="' + esc(full) + '">' +
-          "[" + (i + 1) + '] <span class="proj">' + esc(proj) + "</span>/" + esc(s.file_path) + ":" + s.start_line + "</span>";
+          "[" + (i + 1) + '] <span class="proj">' + esc(proj) + "</span>/" + esc(s.file_path) + ":" + s.start_line + "</span>" +
+          '<button class="badge-edit" title="Modifier ce fichier (onglet Code)" data-edit-project="' + esc(s.is_self_app ? "__Hub_Projets_IA_Self__" : s.project) +
+          '" data-edit-path="' + esc(s.file_path) + '" data-edit-line="' + esc(s.start_line) + '">✎</button>';
       }).join("") + "</div>";
     }
     if (data.web_links && data.web_links.length) {

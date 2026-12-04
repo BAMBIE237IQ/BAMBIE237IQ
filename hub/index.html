@@ -38,6 +38,7 @@
       <div class="pane-tabs" role="tablist">
         <button class="pane-tab active" id="tabChat" role="tab" aria-selected="true">💬 Assistant</button>
         <button class="pane-tab" id="tabDocs" role="tab" aria-selected="false">📂 Docs_MD <span class="tab-count" id="docsCount"></span></button>
+        <button class="pane-tab" id="tabCode" role="tab" aria-selected="false" title="Modifier le code avec sauvegarde datée (Ctrl+E)">✎ Code</button>
       </div>
 
       <!-- ---------- Assistant ---------- -->
@@ -116,6 +117,33 @@
           </div>
         </div>
       </div>
+
+      <!-- ---------- Code : modifier les vrais fichiers, sauvegarde datée à chaque enregistrement ---------- -->
+      <div class="pane-body" id="codeBody" hidden>
+        <div class="docs-toolbar code-toolbar">
+          <select id="codeProject" title="Projet"></select>
+          <input type="text" id="codeFilter" placeholder="Chercher un fichier…" spellcheck="false">
+          <button class="btn" id="codeGitBtn" title="Git : état, commit, pull, push">⎇ Git</button>
+          <button class="btn" id="codeHistAllBtn" title="Toutes les modifications de ce projet">🕘</button>
+        </div>
+        <div class="docs-split">
+          <div class="docs-list code-list" id="codeList"><p class="muted docs-empty">Choisis un projet.</p></div>
+          <div class="code-editor-wrap" id="codeEditorWrap" hidden>
+            <div class="docs-viewer-head">
+              <button class="icon-btn" id="codeBack" title="Retour à la liste">←</button>
+              <span class="docs-viewer-title" id="codeTitle"></span>
+              <span class="code-dirty" id="codeDirty" hidden>● non enregistré</span>
+              <button class="btn btn-sm" id="codeHistBtn" title="Sauvegardes de ce fichier">🕘 Historique</button>
+              <button class="btn btn-sm btn-primary" id="codeSaveBtn" title="Enregistrer (Ctrl+S) — une copie datée de l'ancienne version est gardée">Enregistrer</button>
+            </div>
+            <textarea id="codeEditor" class="code-editor" spellcheck="false" wrap="off" autocomplete="off" autocapitalize="off"></textarea>
+            <form class="code-ai" id="codeAiForm">
+              <input type="text" id="codeAiInput" placeholder="Demande une modification à l'IA : « ajoute un bouton… », « corrige le bug de… »" spellcheck="true">
+              <button class="btn btn-primary" id="codeAiBtn" type="submit">✨ Proposer</button>
+            </form>
+          </div>
+        </div>
+      </div>
     </section>
 
     <!-- ======================= SÉPARATEUR ======================= -->
@@ -140,6 +168,7 @@
       </div>
       <div class="browser-subbar">
         <div class="url-shortcuts">
+          <button class="chip chip-sm chip-apps" id="appsBtn" title="Lancer une de tes applis et l'afficher ici">🚀 Applis</button>
           <button class="chip chip-sm" data-url="http://localhost:3000">:3000</button>
           <button class="chip chip-sm" data-url="http://localhost:5173">:5173</button>
           <button class="chip chip-sm" data-url="http://localhost:5190" title="Handy Tracker en local">:5190</button>
@@ -258,6 +287,78 @@
     </div>
   </div>
 
+
+  <!-- ======================= MODALE : DIFFÉRENCES (IA) ======================= -->
+  <div class="modal-backdrop" id="diffModal" hidden>
+    <div class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="diffTitle">
+      <div class="modal-head">
+        <h2 id="diffTitle">✨ Modification proposée</h2>
+        <button class="icon-btn" data-close title="Fermer (Échap)">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="set-note" id="diffInfo"></p>
+        <pre class="diff-view" id="diffView"></pre>
+      </div>
+      <div class="modal-foot">
+        <span class="spacer"></span>
+        <button type="button" class="btn" data-close>Refuser</button>
+        <button type="button" class="btn" id="diffEditBtn" title="Mettre la proposition dans l'éditeur sans enregistrer">Mettre dans l'éditeur</button>
+        <button type="button" class="btn btn-primary" id="diffAcceptBtn">Accepter et enregistrer</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================= MODALE : HISTORIQUE ======================= -->
+  <div class="modal-backdrop" id="histModal" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="histTitle">
+      <div class="modal-head">
+        <h2 id="histTitle">🕘 Historique des modifications</h2>
+        <button class="icon-btn" data-close title="Fermer (Échap)">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="set-note">Chaque enregistrement garde une copie datée de l'ancienne version et une fiche .md dans <code id="histFolder"></code></p>
+        <div id="histList" class="hist-list"></div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-ghost" id="histOpenBtn">🗂 Ouvrir le dossier</button>
+        <span class="spacer"></span>
+        <button type="button" class="btn" data-close>Fermer</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================= MODALE : GIT ======================= -->
+  <div class="modal-backdrop" id="gitModal" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="gitTitle">
+      <div class="modal-head">
+        <h2 id="gitTitle">⎇ Git</h2>
+        <button class="icon-btn" data-close title="Fermer (Échap)">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="git-head" id="gitHead"></div>
+        <div class="git-files" id="gitFiles"></div>
+        <form class="git-commit" id="gitCommitForm">
+          <input type="text" id="gitMessage" placeholder="Message du commit (ce qui a changé)" spellcheck="true">
+          <button class="btn btn-primary" type="submit">Commit</button>
+        </form>
+        <div class="git-actions">
+          <button class="btn" id="gitPullBtn" title="Récupérer les changements (sans fusion surprise)">⬇ Pull</button>
+          <button class="btn" id="gitPushBtn" title="Envoyer sur GitHub">⬆ Push</button>
+          <button class="btn btn-ghost" id="gitRefreshBtn">⟳</button>
+        </div>
+        <div class="git-log" id="gitLog"></div>
+        <pre class="git-out" id="gitOut" hidden></pre>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================= PANNEAU : APPLIS ======================= -->
+  <div class="apps-panel" id="appsPanel" hidden>
+    <div class="apps-head"><b>🚀 Lancer une appli</b><span class="muted">elle s'affiche dans le navigateur à droite</span><button class="icon-btn" id="appsClose" title="Fermer">✕</button></div>
+    <div class="apps-list" id="appsList"></div>
+    <pre class="git-out" id="appsLogs" hidden></pre>
+  </div>
+
   <!-- ======================= MODALE : RACCOURCIS ======================= -->
   <div class="modal-backdrop" id="shortcutsModal" hidden>
     <div class="modal modal-sm" role="dialog" aria-modal="true" aria-labelledby="shortcutsTitle">
@@ -270,6 +371,9 @@
           <tr><td><kbd>Ctrl</kbd> <kbd>K</kbd></td><td>Écrire une question</td></tr>
           <tr><td><kbd>Ctrl</kbd> <kbd>L</kbd></td><td>Barre d'adresse du navigateur</td></tr>
           <tr><td><kbd>Ctrl</kbd> <kbd>D</kbd></td><td>Ouvrir / fermer Docs_MD</td></tr>
+          <tr><td><kbd>Ctrl</kbd> <kbd>E</kbd></td><td>Onglet Code (modifier un fichier)</td></tr>
+          <tr><td><kbd>Ctrl</kbd> <kbd>S</kbd></td><td>Enregistrer le fichier (copie datée gardée)</td></tr>
+          <tr><td><kbd>Alt</kbd> <kbd>M</kbd></td><td>Dictée vocale dans le champ actif</td></tr>
           <tr><td><kbd>Ctrl</kbd> <kbd>,</kbd></td><td>Paramètres / Clés API</td></tr>
           <tr><td><kbd>Ctrl</kbd> <kbd>Maj</kbd> <kbd>M</kbd></td><td>Bureau ⇄ Mobile</td></tr>
           <tr><td><kbd>Ctrl</kbd> <kbd>Maj</kbd> <kbd>R</kbd></td><td>Rotation portrait / paysage</td></tr>
@@ -286,6 +390,7 @@
   <div class="toast-host" id="toastHost" aria-live="polite"></div>
 
   <script src="assets/js/api.js"></script>
+  <script src="assets/js/dictation.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/marked/12.0.2/marked.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.1.6/purify.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
@@ -293,6 +398,8 @@
   <script src="assets/js/browser.js"></script>
   <script src="assets/js/docs.js"></script>
   <script src="assets/js/settings.js"></script>
+  <script src="assets/js/code.js"></script>
+  <script src="assets/js/apps.js"></script>
   <script src="assets/js/app.js"></script>
 </body>
 </html>

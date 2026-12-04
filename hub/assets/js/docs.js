@@ -83,12 +83,16 @@
   }
 
   function setTab(which) {
-    var docs = which === "docs";
-    $("chatBody").hidden = docs; $("docsBody").hidden = !docs;
-    $("tabChat").classList.toggle("active", !docs); $("tabDocs").classList.toggle("active", docs);
-    $("tabChat").setAttribute("aria-selected", String(!docs)); $("tabDocs").setAttribute("aria-selected", String(docs));
-    if (docs && !loaded) load();
-    if (!docs) $("questionInput").focus();
+    var tabs = { chat: ["tabChat", "chatBody"], docs: ["tabDocs", "docsBody"], code: ["tabCode", "codeBody"] };
+    if (!tabs[which]) which = "chat";
+    Object.keys(tabs).forEach(function (k) {
+      var on = k === which, t = $(tabs[k][0]), b = $(tabs[k][1]);
+      if (!t || !b) return;
+      b.hidden = !on; t.classList.toggle("active", on); t.setAttribute("aria-selected", String(on));
+    });
+    if (which === "docs" && !loaded) load();
+    if (which === "code" && window.HubCode) window.HubCode.shown();
+    if (which === "chat") $("questionInput").focus();
   }
 
   function openFolder(target, sub) {
@@ -101,6 +105,7 @@
     reload: load,
     setTab: setTab,
     toggle: function () { setTab($("docsBody").hidden ? "docs" : "chat"); },
+    current: function () { return !$("docsBody").hidden ? "docs" : (!$("codeBody").hidden ? "code" : "chat"); },
     openFolder: openFolder,
     init: function () {
       $("tabChat").addEventListener("click", function () { setTab("chat"); });

@@ -37,7 +37,7 @@ function renderHubIA(hash) {
         f.id = 'hubFrame';
         f.className = 'hub-frame';
         f.title = 'Hub Projets IA';
-        f.allow = 'clipboard-read; clipboard-write; fullscreen';
+        f.allow = 'clipboard-read; clipboard-write; fullscreen; microphone';
         f.src = HUB_PAGE + (hash ? '#' + hash : '');
         box.appendChild(f);
     } else if (hash) {
