@@ -163,11 +163,19 @@
     } else if (data.brave_used && data.web_error) {
       meta += '<div class="msg-meta-row"><span class="meta-label">Web</span><span class="badge">⚠ ' + esc(data.web_error) + "</span></div>";
     }
+    if (data.goto && data.goto.project) {
+      var where = data.goto.url || (data.goto.project + " (local) /" + (data.goto.path || ""));
+      meta += '<div class="msg-meta-row"><span class="meta-label">Page</span><button class="badge goto" data-goto="' + esc(JSON.stringify(data.goto)) +
+        '" title="Afficher cette page dans le navigateur à droite">🧭 ' + esc(where) + "</button></div>";
+    }
     var t = data.tokens || {};
     meta += '<div class="token-line">↑ <b>' + fmt(t.input) + "</b> envoyés · ↓ <b>" + fmt(t.output) + "</b> reçus · total <b>" + fmt(t.total) + "</b>" +
       (t.model ? " · " + esc(t.model) : "") + (t.estimated_input && !t.input ? " · contexte estimé ~" + fmt(t.estimated_input) : "") + "</div>";
     node.innerHTML = html + '<div class="msg-meta">' + meta + "</div>";
     decorateCode(node);
+    node.querySelectorAll("[data-goto]").forEach(function (b) {
+      b.addEventListener("click", function () { if (window.HubLink) window.HubLink.go(JSON.parse(b.dataset.goto), "user"); });
+    });
     node.querySelectorAll("[data-copy]").forEach(function (b) {
       b.addEventListener("click", function () { copyText(b.dataset.copy).then(function () { toast("Chemin copié : " + b.dataset.copy); }); });
     });
@@ -203,6 +211,7 @@
       return r.json().then(function (d) { if (!r.ok) throw new Error(d.detail || ("HTTP " + r.status)); return d; });
     }).then(function (d) {
       fillBot(pending, d);
+      if (d.goto && window.HubLink) window.HubLink.fromAnswer(d.goto);   // l'appli s'ouvre à la bonne page (si « Lier »)
       updateGauge((d.tokens || {}).total || 0);
       if (!d.error) state.history.push({ role: "user", content: question }, { role: "assistant", content: d.answer });
     }).catch(function (err) {

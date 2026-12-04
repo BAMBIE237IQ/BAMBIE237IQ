@@ -168,7 +168,9 @@
       </div>
       <div class="browser-subbar">
         <div class="url-shortcuts">
-          <button class="chip chip-sm chip-apps" id="appsBtn" title="Lancer une de tes applis et l'afficher ici">🚀 Applis</button>
+          <select id="projectJump" class="project-jump" title="Ouvrir un projet : ses liens en ligne ou en local"><option value="">🔗 Ouvrir un projet…</option></select>
+          <button class="chip chip-sm chip-apps" id="appsBtn" title="Tous tes projets : liens, lancer en local, ouvrir dans le vrai navigateur">🚀 Projets</button>
+          <label class="chip chip-sm link-toggle" title="Lier les deux fenêtres : le projet ouvert à droite s'affiche à gauche (fichiers), et inversement ; l'IA peut t'emmener sur la bonne page"><input type="checkbox" id="linkToggle" checked> 🔗 Lier</label>
           <button class="chip chip-sm" data-url="http://localhost:3000">:3000</button>
           <button class="chip chip-sm" data-url="http://localhost:5173">:5173</button>
           <button class="chip chip-sm" data-url="http://localhost:5190" title="Handy Tracker en local">:5190</button>
@@ -354,7 +356,8 @@
 
   <!-- ======================= PANNEAU : APPLIS ======================= -->
   <div class="apps-panel" id="appsPanel" hidden>
-    <div class="apps-head"><b>🚀 Lancer une appli</b><span class="muted">elle s'affiche dans le navigateur à droite</span><button class="icon-btn" id="appsClose" title="Fermer">✕</button></div>
+    <div class="apps-head"><b>🚀 Mes projets</b><span class="muted">clic sur un lien : il s'ouvre à droite · ↗ : dans le vrai navigateur</span><button class="icon-btn" id="hubRestartBtn" title="Redémarrer le Hub (après une mise à jour)">🔄</button><button class="icon-btn" id="appsClose" title="Fermer">✕</button></div>
+    <input type="text" id="appsFilter" class="apps-filter" placeholder="Chercher un projet ou un lien…" spellcheck="false">
     <div class="apps-list" id="appsList"></div>
     <pre class="git-out" id="appsLogs" hidden></pre>
   </div>

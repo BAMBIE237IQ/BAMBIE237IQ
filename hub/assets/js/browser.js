@@ -93,6 +93,7 @@
     st.stack = st.stack.slice(0, st.idx + 1);
     st.stack.push(url); st.idx = st.stack.length - 1;
     load(url); updateNav();
+    document.dispatchEvent(new CustomEvent("hub:navigated", { detail: { url: url } }));   // apps.js : la gauche suit
   }
   function go(delta) {
     var i = st.idx + delta;

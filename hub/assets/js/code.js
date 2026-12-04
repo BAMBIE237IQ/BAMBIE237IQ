@@ -64,9 +64,7 @@
     return api("/files/read?" + q({ project: st.project, path: path })).then(function (d) {
       var ed = $("codeEditor");
       ed.value = d.content;
-      st.file = path; st.hash = d.hash; st.original = ed.value;   // la zone de texte convertit 
- en 
-
+      st.file = path; st.hash = d.hash; st.original = ed.value;   // la zone de texte convertit CRLF en LF
       $("codeTitle").textContent = st.project + " / " + path;
       $("codeList").hidden = true; $("codeEditorWrap").hidden = false;
       showDirty();
@@ -256,6 +254,23 @@
 
   window.HubCode = {
     shown: function () { ensure().catch(function () {}); },
+    current: function () { return { project: st.project, file: st.file }; },
+    /* Suivre la fenêtre de droite : choisir le projet et ouvrir le 1er fichier existant parmi « candidates ».
+       show = afficher l'onglet Code (choix explicite de l'utilisateur). Jamais si un fichier n'est pas enregistré. */
+    follow: function (project, candidates, show) {
+      if (dirty()) return Promise.resolve(false);
+      if (show) window.HubDocs.setTab("code");
+      return ensure().then(function () {
+        if (!st.projects.some(function (p) { return p.name === project; })) return false;
+        var p = st.project === project ? Promise.resolve() : ($("codeProject").value = project, selectProject(project));
+        return p.then(function () {
+          var have = {}; st.files.forEach(function (f) { have[f.path.toLowerCase()] = f.path; });
+          var hit = (candidates || []).map(function (c) { return have[String(c).replace(/^\/+/, "").toLowerCase()]; }).filter(Boolean)[0];
+          if (hit && hit !== st.file) return openFile(hit).then(function () { return true; });
+          return !!hit;
+        });
+      }, function () { return false; });
+    },
     openFile: function (project, path, line) {
       // Les fichiers du Hub sont indexés sous « __Hub_Projets_IA_Self__ » avec un chemin relatif à app/
       if (project === "__Hub_Projets_IA_Self__") { project = "Hub_Projets_IA"; path = "app/" + path; }
