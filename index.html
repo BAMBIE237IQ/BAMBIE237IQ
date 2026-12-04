@@ -508,7 +508,8 @@
         <div class="fx-steps">
             <div class="card fx-card">
                 <div class="fx-card-head"><h3><span class="fx-n">1</span> Mes factures Word du mois passé</h3>
-                    <label class="btn-primary fx-file"><span class="material-icons-outlined">upload_file</span> Importer (.docx)<input type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" multiple onchange="fxImportDocx([...this.files]);this.value=''"></label></div>
+                    <label class="btn-primary fx-file"><span class="material-icons-outlined">upload_file</span> Importer (Word)<input type="file" accept=".docx,.doc,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/msword" multiple onchange="fxImportDocx([...this.files]);this.value=''"></label></div>
+                <div class="fx-alert" id="fxDocWarn" hidden></div>
                 <div id="fxDocs"></div>
             </div>
             <div class="card fx-card">
@@ -529,7 +530,7 @@
             </div>
             <div class="card fx-card">
                 <div class="fx-card-head"><h3><span class="material-icons-outlined">picture_as_pdf</span> Convertir un Word en PDF</h3>
-                    <label class="btn fx-file"><span class="material-icons-outlined">upload_file</span> Choisir un .docx<input type="file" accept=".docx" onchange="fxConvertFile(this.files);this.value=''"></label></div>
+                    <label class="btn fx-file"><span class="material-icons-outlined">upload_file</span> Choisir un Word<input type="file" accept=".docx,.doc,application/msword" onchange="fxConvertFile(this.files);this.value=''"></label></div>
                 <p class="fx-help">N'importe quel document Word : aperçu, puis PDF en un clic.</p>
             </div>
         </div>

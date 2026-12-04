@@ -186,6 +186,8 @@ function fxMeterIndex() {
         const info = fxInfo[id] && fxInfo[id].data;
         (info && info.compteurs || []).forEach(c => { if (c.key) out[c.key] = { docId: id, n: c.n, ref: c.ref }; });
     });
+    // Compteurs sans numéro dans la facture : la référence lue sur la photo est retenue quand tu choisis le compteur à la main
+    Object.entries((FX.settings || {}).aliases || {}).forEach(([k, a]) => { if (!out[k] && a && FX.docs[a.docId]) out[k] = { docId: a.docId, n: a.n, ref: k }; });
     return out;
 }
 function fxAutoMatch(p) {
@@ -199,9 +201,23 @@ function fxAutoMatch(p) {
         if (k) { p.match = { docId: idx[k].docId, n: idx[k].n }; return; }
     }
 }
+let fxDocWarn = [];
+// Les anciens .doc (Word 97-2003) ne se lisent pas dans le navigateur : on explique quoi faire
+function fxShowDocWarn(names) {
+    const box = document.getElementById('fxDocWarn');
+    if (!box) return;
+    box.hidden = false;
+    box.innerHTML = `<b>⚠️ ${names.length} fichier(s) au format ancien Word (.doc) :</b> ${names.map(escHtml).join(', ')}<br>
+        Handy lit seulement le format récent <b>.docx</b>. Une seule fois suffit : ouvre la facture dans Word → <i>Fichier → Enregistrer sous</i> → type <b>« Document Word (*.docx) »</b>, puis importe le .docx.
+        Tes factures de novembre sont <b>déjà converties</b> dans le dossier <b>Facture d'electricite › Compagnie (docx)</b> sur ton Bureau.
+        Ensuite, Handy crée lui-même les .docx des mois suivants.
+        <button class="btn" onclick="this.parentNode.hidden=true">OK</button>`;
+}
 async function fxImportDocx(files) {
+    fxDocWarn = [];
     for (const f of files) {
-        if (!/\.docx$/i.test(f.name)) { toast('« ' + f.name + ' » n’est pas un fichier Word .docx'); continue; }
+        if (/\.doc$/i.test(f.name)) { fxDocWarn.push(f.name); continue; }
+        if (!/\.docx$/i.test(f.name)) { toast('« ' + f.name + ' » n’est pas un fichier Word'); continue; }
         const b64 = await fxBlobToB64(f);
         try { await fxOpenDocx(b64); } catch (e) { toast(e.message); continue; }
         const same = Object.entries(FX.docs || {}).find(([, d]) => d.name === f.name);
@@ -209,6 +225,7 @@ async function fxImportDocx(files) {
         await fxSet('docs/' + id, { name: f.name, b64, updatedAt: Date.now(), ...(same ? { prev: { name: same[1].name, b64: same[1].b64, updatedAt: same[1].updatedAt || 0 } } : {}) });
         toast('📄 ' + f.name + (same ? ' remplacée' : ' ajoutée'));
     }
+    if (fxDocWarn.length) fxShowDocWarn(fxDocWarn);
     renderFactures();
 }
 
@@ -241,7 +258,7 @@ async function renderFxDocs() {
         if (!el || !info) continue;
         const d = FX.docs[id];
         el.querySelector('.fx-doc-meta').innerHTML = info.error ? `<span class="fx-bad">${escHtml(info.error)}</span>`
-            : (info.compteurs.length ? info.compteurs.map(c => `<span class="fx-chip">Compteur ${c.n} · <b>${escHtml(c.ref)}</b> · dernier index ${escHtml(c.nouvel || '?')}</span>`).join('') : `<span class="fx-bad">Aucun repère « ${escHtml(fxCfg().labels.reference)} » trouvé : vérifie les repères dans Réglages.</span>`)
+            : (info.compteurs.length ? info.compteurs.map(c => `<span class="fx-chip">Compteur ${c.n}${c.label ? ' · ' + escHtml(c.label) : ''} · <b>${c.ref ? escHtml(c.ref) : 'sans n° (choisis-le sur la photo)'}</b> · dernier index ${escHtml(c.nouvel || '?')}</span>`).join('') : `<span class="fx-bad">Aucun repère « ${escHtml(fxCfg().labels.reference)} » trouvé : vérifie les repères dans Réglages.</span>`)
               + (info.total ? `<span class="fx-chip">Total : ${escHtml(info.total)}</span>` : '')
               + `<div class="fx-row">
                     <button class="btn" onclick="fxPreviewDoc('${id}')"><span class="material-icons-outlined">visibility</span> Aperçu</button>
@@ -259,7 +276,7 @@ function fxMatchOptions(p) {
         const info = fxInfo[id] && fxInfo[id].data;
         (info && info.compteurs || []).forEach(c => {
             const val = id + '|' + c.n, sel = p.match && p.match.docId === id && p.match.n === c.n;
-            opts.push(`<option value="${val}" ${sel ? 'selected' : ''}>${escHtml(FX.docs[id].name.replace(/\.docx$/i, ''))} · compteur ${c.n} (${escHtml(c.ref)})</option>`);
+            opts.push(`<option value="${val}" ${sel ? 'selected' : ''}>${escHtml(FX.docs[id].name.replace(/\.docx$/i, ''))} · compteur ${c.n}${c.ref ? ' (' + escHtml(c.ref) + ')' : ''}</option>`);
         });
     });
     return opts.join('');
@@ -309,7 +326,15 @@ function fxEditRead(id, field, val) {
     if (p.status !== 'ok') p.status = 'ok';
     renderFxPhotos();
 }
-function fxSetMatch(id, v) { const p = fxPhoto(id); if (!p) return; if (!v) { p.match = null; return; } const [docId, n] = v.split('|'); p.match = { docId, n: +n }; }
+function fxSetMatch(id, v) {
+    const p = fxPhoto(id); if (!p) return;
+    if (!v) { p.match = null; return; }
+    const [docId, n] = v.split('|'); p.match = { docId, n: +n };
+    const key = fxNormRef(p.read && p.read.ref);
+    const info = fxInfo[docId] && fxInfo[docId].data;
+    const c = info && (info.compteurs || []).find(x => x.n === +n);
+    if (key && key.length >= 4 && c && c.key !== key) { fxSet('settings/aliases/' + key, { docId, n: +n }); toast('Retenu : la photo ' + p.read.ref + ' = ' + FX.docs[docId].name.replace(/\.docx$/i, '') + ' compteur ' + n); }
+}
 function fxRemovePhoto(id) { fxPhotos = fxPhotos.filter(p => p.id !== id); renderFxPhotos(); }
 async function fxAddPhotos(files) {
     const added = [];
@@ -481,7 +506,8 @@ function fxPreviewWord() {
 async function fxConvertFile(files) {
     const f = files && files[0];
     if (!f) return;
-    if (!/\.docx$/i.test(f.name)) { toast('Choisis un fichier Word .docx (les anciens .doc ne sont pas lus : ouvre-les dans Word et « Enregistrer sous » .docx)'); return; }
+    if (/\.doc$/i.test(f.name)) { fxShowDocWarn([f.name]); return; }
+    if (!/\.docx$/i.test(f.name)) { toast('Choisis un fichier Word (.docx)'); return; }
     fxOpenPreview(f, f.name);
 }
 
@@ -631,7 +657,7 @@ async function fxSaveSettings() {
     g('fxSetTarifs').value.split(/\n/).forEach(l => { const m = l.match(/^\s*(.+?)\s*[=:]\s*([\d.,]+)\s*$/); if (m) tarifs[fxNormRef(m[1])] = parseFloat(m[2].replace(',', '.')); });
     let prix = parseFloat(String(g('fxSetPrix').value).replace(',', '.'));
     if (!(prix >= 0)) prix = FX_DEFAULTS.prix;
-    await fxSet('settings', { prix, devise: g('fxSetDevise').value.trim(), unite: g('fxSetUnite').value.trim(), formatDate: g('fxSetDate').value, sepMilliers: g('fxSetSep').value, ignorerDernier: g('fxSetLast').checked, labels, tarifs });
+    await fxSet('settings', { prix, devise: g('fxSetDevise').value.trim(), unite: g('fxSetUnite').value.trim(), formatDate: g('fxSetDate').value, sepMilliers: g('fxSetSep').value, ignorerDernier: g('fxSetLast').checked, labels, tarifs, aliases: (FX.settings || {}).aliases || {} });
     fxInfo = {};
     fxCloseSettings();
     toast('Réglages enregistrés');

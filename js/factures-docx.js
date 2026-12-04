@@ -103,6 +103,8 @@ function fxRename(stem, d) {
         const target = fxCase(r[1], FX_MOIS[d.getMonth()][accent ? 0 : 1]);
         return stem.replace(r[0], target + (r[3] ? (r[2] || '') + Y : ''));
     }
+    // « FEICOM 11 » : le nombre à la fin est le mois -> « FEICOM 12 » (même nombre de chiffres)
+    if ((r = stem.match(/^(.*?[\s_-])(\d{1,2})$/)) && +r[2] >= 1 && +r[2] <= 12) return r[1] + (r[2].length === 2 ? M : String(+M));
     return stem + '_' + [Y, M, D].join('-');
 }
 
@@ -190,9 +192,81 @@ function fxReplace(xml, loc, newText) {
     para.text = fxText(para);
 }
 
+// ---------- Factures « en tableau » : titres sur une ligne, valeurs sur la ligne du dessous ----------
+// | Ancien KW/H | Nouveau KW/H | Différence… | Prix unitaire | Total a payé | [TOTAL X 1 ET 2] | Date |
+// | 143908KW/H  | 149155KW/H   | 5247KW/H    | 150FCFA       | 787 050 FCFA | 787 050 + …      | 02/11/2026 |
+// Un tableau = un compteur. Référence : « (45879755) » dans la ligne de titre, sinon « Numéro compteur : … » juste avant.
+function fxNorm(s) { return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[\s ]+/g, ' ').trim(); }
+function fxKids(el, local) { return [...el.childNodes].filter(n => n.nodeType === 1 && n.namespaceURI === FX_W && n.localName === local); }
+function fxCellParas(tc, byEl) { return [...tc.getElementsByTagNameNS(FX_W, 'p')].map(p => byEl.get(p)).filter(Boolean); }
+// Emplacement de la valeur d'une case : son premier paragraphe non vide (sans les espaces autour)
+function fxCellLoc(tc, byEl) {
+    const ps = fxCellParas(tc, byEl);
+    const para = ps.find(x => x.text.trim()) || ps[0];
+    if (!para) return null;
+    const lead = para.text.length - para.text.replace(/^[\s ]+/, '').length;
+    const end = para.text.replace(/[\s ]+$/, '').length;
+    return { para, start: Math.min(lead, end), end, value: para.text.trim(), cell: tc, paras: ps };
+}
+const FX_REF_NEAR = /(?:n[°o]?\.?|num[eé]ro|nr\.?)?\s*(?:de\s+)?(?:compteur|conteur|cpt)\s*[:.]?\s*([A-Z0-9][A-Z0-9 -]{3,})/i;
+function fxTableBlocks(xml, paras) {
+    const byEl = new Map(paras.map(x => [x.p, x]));
+    const order = x => paras.indexOf(x);
+    const tables = [...xml.getElementsByTagNameNS(FX_W, 'tbl')].filter(t => !fxClosest(t, 'tbl'));
+    const blocks = [];
+    let prevEnd = -1;
+    for (const tbl of tables) {
+        const rows = fxKids(tbl, 'tr');
+        const tPars = [...tbl.getElementsByTagNameNS(FX_W, 'p')].map(p => byEl.get(p)).filter(Boolean);
+        const tStart = tPars.length ? order(tPars[0]) : prevEnd, tEnd = tPars.length ? order(tPars[tPars.length - 1]) : prevEnd;
+        for (let r = 0; r < rows.length - 1; r++) {
+            const cells = fxKids(rows[r], 'tc');
+            const texts = cells.map(c => fxNorm(fxCellParas(c, byEl).map(x => x.text).join(' ')));
+            const col = re => texts.findIndex(t => re.test(t));
+            const ci = { ancien: col(/^ancien/), nouvel: col(/^nouve(au|l)/), difference: col(/^diff/), prix: col(/prix/),
+                montant: col(/^(total a pay|montant)/), totalGen: col(/^total(?! a pay)/), date: col(/^date/) };
+            if (ci.ancien < 0 || ci.nouvel < 0) continue;
+            const vals = fxKids(rows[r + 1], 'tc');
+            const b = { table: tbl, header: rows[r] };
+            ['ancien', 'nouvel', 'difference', 'prix', 'montant', 'totalGen', 'date'].forEach(k => { b[k] = ci[k] >= 0 && vals[ci[k]] ? fxCellLoc(vals[ci[k]], byEl) : null; });
+            // Référence : ligne de titre du tableau, sinon texte juste avant le tableau
+            const title = rows.slice(0, r).map(row => fxKids(row, 'tc').map(c => fxCellParas(c, byEl).map(x => x.text).join(' ')).join(' ')).join(' ');
+            let ref = (title.match(/\(\s*([A-Z0-9-]{4,})\s*\)/i) || [])[1] || (title.match(FX_REF_NEAR) || [])[1] || '';
+            if (!ref) {
+                const before = paras.slice(prevEnd + 1, tStart).map(x => x.text).join('\n');
+                ref = (before.match(FX_REF_NEAR) || [])[1] || '';
+            }
+            b.ref = ref.trim(); b.key = fxNormRef(ref);
+            b.label = title.replace(/\(.*?\)/g, '').replace(/\s+/g, ' ').trim();
+            b.order = tStart;
+            blocks.push(b);
+            break;
+        }
+        prevEnd = tEnd;
+    }
+    blocks.forEach((b, i) => { b.n = i + 1; });
+    return blocks;
+}
+// Réécrit un nombre en gardant la façon dont il était écrit (« 143908KW/H », « 787 050 FCFA », « 4 051kW/h »)
+function fxLike(old, v, dec) {
+    const m = String(old || '').match(/^([^\d-]*?)(-?\d[\d   .]*\d|-?\d)(.*)$/s);
+    if (!m) return null;
+    const grp = (m[2].match(/\d([   .])\d{3}(?!\d)/) || [])[1];
+    const sep = grp != null ? grp : (String(Math.round(Math.abs(v))).length > 3 && /\d{4}/.test(m[2]) ? '' : ' ');
+    return m[1] + fxFmtNum(v, dec || 0, sep) + m[3];
+}
+
 // ---------- Analyse d'une facture : compteurs, index, montants ----------
 function fxAnalyse(paras, cfg) {
     const L = cfg.labels;
+    const tb = fxTableBlocks(paras.length ? paras[0].p.ownerDocument : null, paras);
+    if (tb.length) {
+        const inTable = x => tb.some(b => b.table.contains(x.para.p));
+        const dates = fxFind(paras, L.date).filter(d => d.value && !inTable(d));
+        tb.forEach(b => { if (b.date) dates.push(b.date); });
+        const totals = tb.filter(b => b.totalGen).map(b => ({ ...b.totalGen, formula: true }));
+        return { mode: 'tableau', blocks: tb, totals, dates };
+    }
     const refs = fxFind(paras, L.reference).filter(r => r.value);
     const totals = fxFind(paras, L.total);
     const blocks = refs.map((r, i) => ({
@@ -212,14 +286,33 @@ function fxAnalyse(paras, cfg) {
         return all;
     };
     ['ancien', 'nouvel', 'difference', 'prix', 'montant'].forEach(pick);
-    return { blocks, totals, dates: fxFind(paras, L.date) };
+    return { mode: 'reperes', blocks, totals, dates: fxFind(paras, L.date) };
+}
+// Case « TOTAL X 1 ET 2 » : « 787 050 + 383 400 = 1 170 450 FCFA » (ou sur deux lignes « … + … » / « Total=… »)
+function fxWriteFormula(xml, loc, montants, total) {
+    const ps = loc.paras.filter(x => x.text.trim());
+    if (!ps.length) { fxReplace(xml, loc, montants.map(m => fxFmtNum(m, 0, ' ')).join(' + ') + ' = ' + fxFmtNum(total, 0, ' ')); return; }
+    ps.forEach(para => {
+        const t = para.text;
+        const lead = t.length - t.replace(/^[\s ]+/, '').length, end = t.replace(/[\s ]+$/, '').length;
+        const body = t.slice(lead, end);
+        let out;
+        if (body.includes('+')) {
+            const first = body.split('+')[0];
+            const parts = montants.map(m => fxLike(first.trim(), m) || fxFmtNum(m, 0, ' ')).join(' + ');
+            const eq = body.indexOf('=');
+            out = eq >= 0 ? parts + ' = ' + (fxLike(body.slice(eq + 1).trim(), total) || fxFmtNum(total, 0, ' ')) : parts;
+        } else out = fxLike(body, total);
+        if (out != null) fxReplace(xml, { para, start: lead, end }, out);
+    });
 }
 // Résumé lisible d'un .docx (pour la liste « Mes factures »)
 async function fxInspect(b64, cfg) {
     const { xml } = await fxOpenDocx(b64);
     const a = fxAnalyse(fxParas(xml), cfg);
     return {
-        compteurs: a.blocks.map(b => ({ n: b.n, ref: b.ref, key: b.key, nouvel: b.nouvel ? b.nouvel.value : '', ancien: b.ancien ? b.ancien.value : '' })),
+        mode: a.mode,
+        compteurs: a.blocks.map(b => ({ n: b.n, ref: b.ref, key: b.key, label: b.label || '', nouvel: b.nouvel ? b.nouvel.value : '', ancien: b.ancien ? b.ancien.value : '' })),
         total: a.totals.length ? a.totals[a.totals.length - 1].value : '',
         date: a.dates.length ? a.dates[0].value : ''
     };
@@ -231,7 +324,8 @@ async function fxUpdateInvoice(doc, releves, cfg, today) {
     const { zip, xml } = await fxOpenDocx(doc.b64);
     const paras = fxParas(xml);
     const a = fxAnalyse(paras, cfg);
-    if (!a.blocks.length) throw new Error('Aucun « ' + cfg.labels.reference + ' » trouvé dans ' + doc.name);
+    if (!a.blocks.length) throw new Error('Aucun compteur trouvé dans ' + doc.name + ' (ni tableau « Ancien / Nouveau », ni « ' + cfg.labels.reference + ' »)');
+    const montants = [];
     const alerts = [], lines = [];
     let total = 0, missing = 0;
     const tarifs = cfg.tarifs || {};
@@ -242,7 +336,7 @@ async function fxUpdateInvoice(doc, releves, cfg, today) {
             const msg = `Photo manquante pour le compteur ${b.n} (réf. ${b.ref})`;
             alerts.push(msg);
             let old = 0; try { if (b.montant) old = fxFloat(b.montant.value); } catch (e) {}
-            total += old;
+            total += old; montants.push(old);
             lines.push({ n: b.n, ref: b.ref, statut: 'PHOTO_MANQUANTE', alerte: msg, montant: old });
             continue;
         }
@@ -257,12 +351,16 @@ async function fxUpdateInvoice(doc, releves, cfg, today) {
         if (tarifs[b.key] != null) prix = +tarifs[b.key];
         else if (b.prix && b.prix.value) { try { prix = fxFloat(b.prix.value); } catch (e) {} }
         const montant = diff * prix;
-        total += montant;
+        total += montant; montants.push(montant);
         // L'ancien « Nouvel index » devient « Ancien index »
-        const todo = [['ancien', fxFmtIndex(ancien, cfg), true], ['nouvel', fxFmtIndex(nouvel, cfg), true],
-            ['difference', fxFmtIndex(diff, cfg), true], ['montant', fxFmtMoney(montant, cfg), a.blocks.length > 1]];
-        todo.forEach(([k, v, req]) => {
-            if (b[k]) fxReplace(xml, b[k], v);
+        // L'ancienne case « Ancien » sert de modèle d'écriture pour le nouvel index (« 149155KW/H »)
+        const styleIdx = b.nouvel.value;
+        const todo = [['ancien', ancien, true, 'i'], ['nouvel', nouvel, true, 'i'],
+            ['difference', diff, true, 'i'], ['montant', montant, a.blocks.length > 1 || a.mode === 'tableau', 'm']];
+        todo.forEach(([k, n, req, kind]) => {
+            const fallback = kind === 'i' ? fxFmtIndex(n, cfg) : fxFmtMoney(n, cfg);
+            const like = b[k] && (fxLike(b[k].value, n, kind === 'm' && Math.abs(n - Math.round(n)) > 1e-6 ? 2 : 0) || (kind === 'i' && fxLike(styleIdx, n)));
+            if (b[k]) fxReplace(xml, b[k], like || fallback);
             else if (req) la.push(`Repère « ${cfg.labels[k]} » introuvable (compteur ${b.n})`);
         });
         alerts.push(...la);
@@ -270,11 +368,11 @@ async function fxUpdateInvoice(doc, releves, cfg, today) {
     }
     // Total général = somme de tous les compteurs
     const totalTxt = fxFmtMoney(total, cfg);
-    if (a.totals.length) a.totals.forEach(t => fxReplace(xml, t, totalTxt));
+    if (a.totals.length) a.totals.forEach(t => t.formula ? fxWriteFormula(xml, t, montants, total) : fxReplace(xml, t, fxLike(t.value, total) || totalTxt));
     else if (a.blocks.length > 1) alerts.push(`Repère « ${cfg.labels.total} » introuvable dans cette facture à ${a.blocks.length} compteurs`);
     // Date du jour partout où il y a « Date : »
     const dateTxt = fxFmtDate(today, cfg.formatDate);
-    if (a.dates.length) a.dates.forEach(d => fxReplace(xml, d, dateTxt));
+    if (a.dates.length) a.dates.forEach(d => fxReplace(xml, d, d.value && /\d/.test(d.value) ? d.value.replace(/\d{1,4}[\/.-]\d{1,2}[\/.-]\d{2,4}/, dateTxt) : dateTxt));
     else alerts.push(`Repère « ${cfg.labels.date} » introuvable`);
 
     zip.file('word/document.xml', new XMLSerializer().serializeToString(xml));
@@ -285,9 +383,62 @@ async function fxUpdateInvoice(doc, releves, cfg, today) {
 }
 
 // ---------- Aperçu et PDF ----------
+// L'aperçu du navigateur n'affiche pas les « zones de texte » Word (en-tête de la société, n° de facture…).
+// Pour l'aperçu et le PDF seulement, chaque ligne de zones de texte devient un petit tableau sans bordure,
+// cases dans l'ordre gauche -> droite. Le fichier Word lui-même n'est jamais modifié.
+function fxPt(style, prop) { const m = String(style || '').match(new RegExp(prop + '\\s*:\\s*(-?[\\d.]+)pt')); return m ? parseFloat(m[1]) : 0; }
+function fxFlattenTextboxes(xml) {
+    const V = 'urn:schemas-microsoft-com:vml';
+    const el = (n) => xml.createElementNS(FX_W, 'w:' + n);
+    const withVal = (n, attrs) => { const e = el(n); Object.entries(attrs).forEach(([k, v]) => e.setAttributeNS(FX_W, 'w:' + k, v)); return e; };
+    const paras = [...xml.getElementsByTagNameNS(FX_W, 'p')].filter(p => !fxClosest(p, 'txbxContent'));
+    paras.forEach(p => {
+        const boxes = [];
+        [...p.getElementsByTagNameNS(FX_W, 'txbxContent')].forEach(tx => {
+            if (fxClosest(tx, 'p') !== p) return;
+            // conteneur à retirer : le w:pict ou mc:AlternateContent qui l'entoure
+            let c = tx; while (c.parentNode && c.parentNode !== p && !(c.localName === 'pict' || c.localName === 'AlternateContent' || c.localName === 'drawing')) c = c.parentNode;
+            let top = c; while (top.parentNode && top.parentNode !== p && top.parentNode.localName !== 'r') top = top.parentNode;
+            if (boxes.some(b => b.node === top || b.node.contains(top) || top.contains(b.node))) return;
+            const shape = tx.parentNode && tx.parentNode.parentNode;
+            const style = shape && shape.getAttribute ? shape.getAttribute('style') : '';
+            boxes.push({ node: top, tx, left: fxPt(style, 'margin-left') + fxPt(style, '(?<!-)left'), width: fxPt(style, 'width') || 200 });
+        });
+        if (!boxes.length) return;
+        boxes.sort((a, b) => a.left - b.left);
+        const tbl = el('tbl');
+        const tblPr = el('tblPr');
+        tblPr.appendChild(withVal('tblW', { w: '0', type: 'auto' }));
+        const borders = el('tblBorders');
+        ['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].forEach(s => borders.appendChild(withVal(s, { val: 'nil' })));
+        tblPr.appendChild(borders);
+        tbl.appendChild(tblPr);
+        const tr = el('tr');
+        boxes.forEach(b => {
+            const tc = el('tc');
+            const tcPr = el('tcPr'); tcPr.appendChild(withVal('tcW', { w: String(Math.round(b.width * 20)), type: 'dxa' })); tc.appendChild(tcPr);
+            [...b.tx.childNodes].filter(n => n.localName === 'p' || n.localName === 'tbl').forEach(n => tc.appendChild(n.cloneNode(true)));
+            if (!tc.getElementsByTagNameNS(FX_W, 'p').length) tc.appendChild(el('p'));
+            tr.appendChild(tc);
+            b.node.parentNode.removeChild(b.node);
+        });
+        tbl.appendChild(tr);
+        p.parentNode.insertBefore(tbl, p);
+    });
+}
+async function fxPreviewBlob(blobOrB64) {
+    const b64 = typeof blobOrB64 === 'string' ? blobOrB64 : await fxBlobToB64(blobOrB64);
+    try {
+        const { zip, xml } = await fxOpenDocx(b64);
+        if (!xml.getElementsByTagNameNS(FX_W, 'txbxContent').length) return new Blob([fxB64ToBytes(b64)]);
+        fxFlattenTextboxes(xml);
+        zip.file('word/document.xml', new XMLSerializer().serializeToString(xml));
+        return await zip.generateAsync({ type: 'blob' });
+    } catch (e) { return new Blob([fxB64ToBytes(b64)]); }
+}
 async function fxRenderPreview(blobOrB64, box) {
     await fxLibs('preview');
-    const blob = typeof blobOrB64 === 'string' ? new Blob([fxB64ToBytes(blobOrB64)]) : blobOrB64;
+    const blob = await fxPreviewBlob(blobOrB64);
     box.innerHTML = '';
     await docx.renderAsync(blob, box, null, { className: 'docx', inWrapper: true, ignoreWidth: false, ignoreHeight: false, breakPages: true, renderHeaders: true, renderFooters: true, useBase64URL: true });
 }
