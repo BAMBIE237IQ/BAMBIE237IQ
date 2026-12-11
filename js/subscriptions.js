@@ -335,20 +335,20 @@ function getSubClientsRowsHtml(service, acc, profile) {
         let profCell = '';
         if (profile) {
             const pc = SUB_PROFILES.includes(profile) ? 'profil-' + profile.toLowerCase() : 'profil-custom';
-            profCell = `<td class="profil-cell ${pc}">${profile === '__none__' ? '—' : escHtml(profile)}</td>`;
+            profCell = `<td class="profil-cell c-prof ${pc}">${profile === '__none__' ? '—' : escHtml(profile)}</td>`;
         }
 
         html += `<tr onclick="openSubModal('${c.id}')">
             ${profCell}
-            <td style="font-weight:600;">${escHtml(c.name)}</td>
-            <td>${escHtml(c.status)}</td>
-            <td>${escHtml(c.duration)}</td>
-            <td>${c.start || '-'}</td>
-            <td class="sub-end">${c.end || '-'}</td>
-            <td class="sub-days">${subDaysChip(c) || '<span class="days-none">—</span>'}</td>
-            <td><span style="font-family:monospace; background:#1f2937; padding:2px 6px; border-radius:4px;">${escHtml(c.code) || '-'}</span>${subDueChip(c)}</td>
-            <td><span class="sub-badge ${badgeClass}">${badgeText}</span></td>
-            <td class="sub-act"><button class="sub-suspend" onclick="event.stopPropagation(); suspendSub('${c.id}')" title="Suspendre : fin d’abonnement, ne renouvelle pas" aria-label="Suspendre ${escAttr(c.name)}"><span class="material-icons-outlined">pause_circle</span></button></td>
+            <td class="c-name" style="font-weight:600;">${escHtml(c.name)}</td>
+            <td class="c-status">${escHtml(c.status)}</td>
+            <td class="c-dur">${escHtml(c.duration)}</td>
+            <td class="c-start">${c.start || '-'}</td>
+            <td class="sub-end c-end">${c.end || '-'}</td>
+            <td class="sub-days c-days">${subDaysChip(c) || '<span class="days-none">—</span>'}</td>
+            <td class="c-code"><span style="font-family:monospace; background:#1f2937; padding:2px 6px; border-radius:4px;">${escHtml(c.code) || '-'}</span>${subDueChip(c)}</td>
+            <td class="c-state"><span class="sub-badge ${badgeClass}">${badgeText}</span></td>
+            <td class="sub-act c-act"><button class="sub-suspend" onclick="event.stopPropagation(); suspendSub('${c.id}')" title="Suspendre : fin d’abonnement, ne renouvelle pas" aria-label="Suspendre ${escAttr(c.name)}"><span class="material-icons-outlined">pause_circle</span></button></td>
         </tr>`;
     }
     return html;
@@ -448,23 +448,52 @@ function saveSub() {
         end: document.getElementById('subEnd').value,
         duration: document.getElementById('subDuration').value === 'life' ? 'For Life' : `${document.getElementById('subDuration').value} Mois`,
         code: document.getElementById('subCode').value.trim(),
-        paid: document.getElementById('subPaid').value.trim()
+        paid: document.getElementById('subPaid').value.trim(),
+        remindOn: (document.getElementById('subRemind') || {}).value || null
     };
 
     if (!obj.name) return toast("Erreur : Nom requis");
     if (!obj.account) return toast("Erreur : ajoute d'abord un compte à ce service");
 
+    let before = null;
     if (editingSubId) {
         const idx = S.subscriptions.findIndex(x => x.id === editingSubId);
-        if (idx > -1) { if (S.subscriptions[idx].history) obj.history = S.subscriptions[idx].history; S.subscriptions[idx] = obj; }
+        if (idx > -1) {
+            before = JSON.parse(JSON.stringify(S.subscriptions[idx]));
+            // on garde les champs qui ne sont pas dans le formulaire (historique, téléphone, note, suspension…)
+            S.subscriptions[idx] = Object.assign({}, S.subscriptions[idx], obj);
+        }
     } else {
         S.subscriptions.push(obj);
     }
-    
+
     save();
     closeSubModal();
     renderSubscriptions();
-    toast("Client sauvegardé ✓");
+    // Erreur de saisie ? « Annuler » retire le client ajouté, ou remet la fiche comme avant
+    const id = obj.id;
+    if (before) toastAction(`${obj.name} modifié ✓`, 'Annuler', () => {
+        const i = S.subscriptions.findIndex(x => x.id === id); if (i > -1) S.subscriptions[i] = before;
+        save(); renderSubscriptions(); toast('Modification annulée');
+    });
+    else toastAction(`${obj.name} ajouté ✓`, 'Annuler', () => {
+        S.subscriptions = S.subscriptions.filter(x => x.id !== id);
+        save(); renderSubscriptions(); toast(`${obj.name} retiré`);
+    });
+}
+
+// Retirer un client pour de bon (erreur d'enregistrement) : disparaît aussi du CA et de l'historique
+function deleteSubForever() {
+    const i = S.subscriptions.findIndex(x => x.id === editingSubId); if (i < 0) return;
+    const c = S.subscriptions[i];
+    if (!confirm(`Supprimer définitivement ${c.name} ?\n\nIl disparaît de la liste, de l'historique et du chiffre d'affaires. Pour un client qui arrête simplement, utilise plutôt « Suspendre ».`)) return;
+    const copy = JSON.parse(JSON.stringify(c));
+    S.subscriptions.splice(i, 1);
+    save(); closeSubModal(); renderSubscriptions();
+    toastAction(`${c.name} supprimé`, 'Annuler', () => {
+        S.subscriptions.splice(Math.min(i, S.subscriptions.length), 0, copy);
+        save(); renderSubscriptions(); toast(`${copy.name} remis ✓`);
+    });
 }
 
 function renameSubAccount(service, acc) {

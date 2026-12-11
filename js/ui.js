@@ -5,6 +5,19 @@ function toast(msg) {
     setTimeout(()=>{t.classList.add('out');setTimeout(()=>t.remove(),200);},2500);
 }
 
+// Message avec un bouton (ex. « Annuler ») qui reste quelques secondes
+function toastAction(msg, label, fn, ms = 8000) {
+    const c = document.getElementById('toastContainer'); if (!c) return;
+    const t = document.createElement('div'); t.className = 'toast toast-action';
+    const span = document.createElement('span'); span.textContent = msg; t.appendChild(span);
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = label;
+    let done = false;
+    const close = () => { t.classList.add('out'); setTimeout(() => t.remove(), 200); };
+    b.onclick = () => { if (done) return; done = true; close(); fn(); };
+    t.appendChild(b); c.appendChild(t);
+    setTimeout(() => { if (!done) close(); }, ms);
+}
+
 // ==================== LISTENERS ====================
 function setupListeners() {
     document.addEventListener('click',e=>{

@@ -20,11 +20,19 @@ function todayCameroonUTC() {
 
 function collectAlerts(subs, names) {
   const today = todayCameroonUTC();
-  const out = { j0: [], j5: [], expired: [] };
+  const out = { j0: [], j5: [], expired: [], relance: [] };
   for (const c of subs) {
     if (!c || !c.end) continue;
     if (c.duration && /life|vie/i.test(c.duration)) continue;
     if (c.status && INACTIVE.test(c.status)) continue;
+    // Jour de relance choisi pour ce client (même s'il n'expire pas encore)
+    if (c.remindOn) {
+      const [ry, rm, rdd] = String(c.remindOn).split('-').map(Number);
+      if (ry && Math.round((Date.UTC(ry, rm - 1, rdd) - today) / 86400000) === 0) {
+        const sv = names.services[c.service]?.name || SERVICES[c.service] || c.service || '';
+        out.relance.push(`${c.name || 'Client'} (${sv})`);
+      }
+    }
     const [y, m, d] = String(c.end).split('-').map(Number);
     if (!y || !m || !d) continue;
     const diff = Math.round((Date.UTC(y, m - 1, d) - today) / 86400000);
@@ -41,12 +49,15 @@ function collectAlerts(subs, names) {
 
 function buildNotification(a) {
   const parts = [];
+  if (a.relance && a.relance.length) parts.push(`À relancer aujourd'hui : ${a.relance.join(', ')}`);
   if (a.j0.length) parts.push(`Se termine aujourd'hui : ${a.j0.join(', ')}`);
   if (a.j5.length) parts.push(`Fin dans 5 jours : ${a.j5.join(', ')}`);
   if (a.expired.length) parts.push(`Expiré : ${a.expired.join(', ')}`);
   if (a.accounts && a.accounts.length) parts.push(`Compte à repayer : ${a.accounts.join(', ')}`);
   const n = a.j0.length + a.j5.length + a.expired.length;
-  const title = a.j0.length
+  const title = a.relance && a.relance.length && !a.j0.length
+    ? (a.relance.length === 1 ? `À relancer aujourd'hui : ${a.relance[0].split(' (')[0]}` : `${a.relance.length} clients à relancer aujourd'hui`)
+    : a.j0.length
     ? (a.j0.length === 1 ? `Abonnement terminé aujourd'hui : ${a.j0[0].split(' (')[0]}` : `${a.j0.length} abonnements se terminent aujourd'hui`)
     : n ? `${n} abonnement${n > 1 ? 's' : ''} à renouveler` : `Compte à repayer : ${a.accounts[0]}`;
   return { title, body: parts.join('\n'), url: `${APP_URL}/#abonnements`, tag: `subs-${new Date().toISOString().slice(0, 10)}` };
@@ -105,7 +116,7 @@ export default async function handler(req, res) {
       const label = names.accounts[key] || `${names.services[svc]?.name || SERVICES[svc] || svc} ${key.split('_')[1]}`;
       return diff === 3 ? `${label} (dans 3 jours)` : diff === 0 ? `${label} (aujourd'hui)` : null;
     }).filter(Boolean);
-    if (!alerts.j0.length && !alerts.j5.length && !alerts.expired.length && !alerts.accounts.length) return res.status(200).send('Rien à signaler');
+    if (!alerts.j0.length && !alerts.j5.length && !alerts.expired.length && !alerts.accounts.length && !alerts.relance.length) return res.status(200).send('Rien à signaler');
 
     // Téléphones qui ont activé les rappels (stockés hors de /userData pour ne pas être écrasés par l'app)
     const devices = (await (await fetch(`${FIREBASE_DB_URL}pushSubscriptions.json${FB_AUTH}`)).json()) || {};

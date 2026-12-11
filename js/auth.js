@@ -2,10 +2,14 @@
 // Une fois connecté, l'app relance la synchro avec ton identité. Quand les règles Firebase
 // seront verrouillées sur ton compte, seuls tes appareils connectés pourront lire / écrire.
 let currentUser = null;
+let authKnown = false;          // Google a-t-il fini de dire si on est connecté ? (≈ 1 s au lancement)
+let authDeniedEarly = false;    // la base a refusé avant qu'on le sache : on attend avant d'ouvrir la fenêtre
 const OWNER_EMAIL = 'handystephane566@gmail.com';   // seul compte autorisé à utiliser l'app
 
 function initAuth() {
     if (typeof firebase === 'undefined' || !firebase.auth) return;
+    // Rester connecté pour toujours sur cet appareil (jusqu'à « Se déconnecter »)
+    try { firebase.auth().setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(() => {}); } catch (e) {}
     // Retour d'une connexion par redirection (mobile / app installée)
     firebase.auth().getRedirectResult().catch(e => authError(e));
     firebase.auth().onAuthStateChanged(user => {
@@ -18,7 +22,13 @@ function initAuth() {
             return;
         }
         currentUser = user;
+        authKnown = true;
         updateAuthUI();
+        if (user) {
+            // Reconnu automatiquement : on referme la fenêtre de connexion si elle s'était ouverte trop tôt
+            if (authDeniedEarly) closeSecurity();
+            authDeniedEarly = false;
+        } else if (authDeniedEarly) { authDeniedEarly = false; openSecurity(); }
         if (user && !wasSignedIn && typeof startSync === 'function') { startSync(); if (typeof attachNotesSync === 'function') attachNotesSync(); }
     });
 }
@@ -59,7 +69,9 @@ function onSyncDenied(err) {
     if (!err || !/permission/i.test(err.code || err.message || '')) return;
     document.querySelectorAll('.sync-status, .online-chip').forEach(el => el.classList.add('offline'));
     const l = document.getElementById('syncLabel'); if (l) l.textContent = 'Connexion requise';
-    if (!currentUser) openSecurity();
+    if (currentUser) return;
+    if (!authKnown) { authDeniedEarly = true; return; }   // Google n'a pas encore répondu : pas de fenêtre pour rien
+    openSecurity();
 }
 
 function updateAuthUI() {

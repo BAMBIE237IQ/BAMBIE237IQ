@@ -17,6 +17,9 @@ function getSubAlerts() {
         if (c.duration && /life|vie/i.test(c.duration)) continue;
         if (c.status && SUB_INACTIVE.test(c.status)) continue;
         const diff = subDaysLeft(c.end);
+        // Relance personnalisée : le jour choisi (et jusqu'à 7 jours après si pas encore traitée)
+        const rd = c.remindOn ? subDaysLeft(c.remindOn) : null;
+        if (rd !== null && rd <= 0 && rd >= -7) { out.push({ c, diff: rd, relance: true }); continue; }
         if (diff === null || diff > 5 || diff < -7) continue;
         out.push({ c, diff });
     }
@@ -58,8 +61,13 @@ function renderNotifications() {
                 <span class="notif-text"><strong>Compte à repayer · ${escHtml(subAccountLabel(a.service, a.acc))}</strong><span>${escHtml(subServiceName(a.service))} · le ${escHtml(subEndShort(a.date))}</span></span>
                 <span class="notif-badge">${subAlertLabel(a.diff)}</span>
             </button>`).join('');
-        list.innerHTML = accHtml + (alerts.length ? alerts.map(({ c, diff }) => {
+        list.innerHTML = accHtml + (alerts.length ? alerts.map(({ c, diff, relance }) => {
             const lvl = diff < 0 ? 'expired' : diff === 0 ? 'today' : 'soon';
+            if (relance) return `<button class="notif-item relance" onclick="openSubFromNotif('${escAttr(c.id)}')">
+                <span class="notif-dot"></span>
+                <span class="notif-text"><strong>📞 Relancer ${escHtml(c.name || 'Client')}</strong><span>${escHtml(subAlertTitle(c))}${subDue(c) ? ' · reste ' + formatFCFA(subDue(c)) + ' FCFA' : ''}</span></span>
+                <span class="notif-badge">${diff === 0 ? 'Aujourd’hui' : `depuis ${-diff} j`}</span>
+            </button>`;
             return `<button class="notif-item ${lvl}" onclick="openSubFromNotif('${escAttr(c.id)}')">
                 <span class="notif-dot"></span>
                 <span class="notif-text"><strong>${escHtml(c.name || 'Client')}</strong><span>${escHtml(subAlertTitle(c))} · fin le ${escHtml(subEndShort(c.end))}</span></span>
@@ -146,19 +154,22 @@ function showLocalNotification(title, body) {
 }
 function maybeShowDeviceNotifications(alerts) {
     if (!('Notification' in window) || Notification.permission !== 'granted' || isInitialLoad) return;
+    const rel = alerts.filter(a => a.relance && a.diff === 0);
+    alerts = alerts.filter(a => !a.relance);
     const today = alerts.filter(a => a.diff === 0), soon = alerts.filter(a => a.diff > 0), late = alerts.filter(a => a.diff < 0 && a.diff >= -3);
     const acc = typeof getAccountRenewAlerts === 'function' ? getAccountRenewAlerts().filter(a => a.diff >= 0 && a.diff <= 3) : [];
-    if (!today.length && !soon.length && !late.length && !acc.length) return;
+    if (!today.length && !soon.length && !late.length && !acc.length && !rel.length) return;
     const key = 'handy-notif-day:' + localDateStr();
     try { if (localStorage.getItem(key)) return; localStorage.setItem(key, '1'); } catch (e) { return; }
     const who = l => l.slice(0, 4).map(a => a.c.name || 'Client').join(', ') + (l.length > 4 ? `… (+${l.length - 4})` : '');
     const lines = [];
+    if (rel.length) lines.push(`À relancer aujourd'hui : ${who(rel)}`);
     if (today.length) lines.push(`Se termine aujourd'hui : ${who(today)}`);
     if (soon.length) lines.push(`Bientôt : ${soon.slice(0, 4).map(a => `${a.c.name} (J-${a.diff})`).join(', ')}${soon.length > 4 ? '…' : ''}`);
     if (late.length) lines.push(`Expiré : ${who(late)}`);
     if (acc.length) lines.push(`Compte à repayer : ${acc.map(a => subAccountLabel(a.service, a.acc)).join(', ')}`);
     const n = today.length + soon.length + late.length;
-    const title = today.length === 1 ? `Abonnement terminé aujourd'hui : ${today[0].c.name}` : today.length ? `${today.length} abonnements se terminent aujourd'hui` : n ? `${n} abonnement${n > 1 ? 's' : ''} à renouveler` : 'Compte à repayer';
+    const title = rel.length && !today.length ? (rel.length === 1 ? `À relancer aujourd'hui : ${rel[0].c.name}` : `${rel.length} clients à relancer aujourd'hui`) : today.length === 1 ? `Abonnement terminé aujourd'hui : ${today[0].c.name}` : today.length ? `${today.length} abonnements se terminent aujourd'hui` : n ? `${n} abonnement${n > 1 ? 's' : ''} à renouveler` : 'Compte à repayer';
     showLocalNotification(title, lines.join('\n'));
 }
 

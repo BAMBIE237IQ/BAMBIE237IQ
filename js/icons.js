@@ -8,7 +8,7 @@ const MI_TO_PH = {
     format_list_bulleted: 'notebook', fitness_center: 'heartbeat', task_alt: 'check-circle', menu: 'dots-three-outline',
     chevron_right: 'caret-right', chevron_left: 'caret-left', expand_more: 'caret-down',
     add: 'plus', add_circle: 'plus-circle', add_circle_outline: 'plus-circle', add_card: 'credit-card',
-    edit: 'pencil-simple', edit_note: 'note-pencil', close: 'x', delete: 'trash', check: 'check',
+    edit: 'pencil-simple', edit_note: 'note-pencil', close: 'x', delete: 'trash', delete_forever: 'trash-simple', check: 'check',
     check_circle: 'check-circle', radio_button_unchecked: 'circle', done_all: 'checks', cancel: 'x-circle',
     trending_up: 'trend-up', trending_down: 'trend-down', arrow_upward: 'arrow-up', arrow_downward: 'arrow-down', remove: 'minus',
     today: 'calendar-dot', calendar_today: 'calendar-blank', history: 'clock-counter-clockwise',

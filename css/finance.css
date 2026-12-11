@@ -607,3 +607,47 @@ body.blur-amounts .compare-diff strong:hover {
 .notif-count.notes-count { background: #f5b544; color: #1a1205; box-shadow: none; }
 .more-list .more-app.more-notes { width: 100%; border-color: rgba(245, 181, 68, .7); background: rgba(245, 181, 68, .08); font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; text-align: left; color: var(--text-primary); }
 .more-list .more-notes .ph-duotone { color: #f5b544; }
+
+/* ---------- Abonnements sur téléphone : compact, sans défilement de côté ---------- */
+@media (max-width: 768px) {
+    #subscriptionsView .section-header, #subscriptionsView .section-header > * { min-width: 0; max-width: 100%; }
+    #subscriptionsView .section-actions { display: flex; flex-wrap: nowrap; gap: 6px; overflow-x: auto; width: 100%; max-width: 100%; scrollbar-width: none; margin-top: 8px; padding-bottom: 2px; }
+    #subscriptionsView .section-actions::-webkit-scrollbar { display: none; }
+    #subscriptionsView .section-actions .btn { flex: none; padding: 7px 11px; font-size: 12.5px; min-height: 0; white-space: nowrap; }
+    #subscriptionsView .section-actions .btn .material-icons-outlined { font-size: 16px; }
+    #subscriptionsView .sub-tabs { flex-wrap: nowrap !important; overflow-x: auto; max-width: 100%; justify-content: flex-start !important; scrollbar-width: none; padding-bottom: 2px; }
+    #subscriptionsView .sub-tabs::-webkit-scrollbar { display: none; }
+    #subscriptionsView .sub-tabs > * { flex: none; }
+    #subscriptionsView .period-selector { margin-bottom: 12px !important; }
+
+    /* chaque client = une petite carte de 2 lignes */
+    .sub-table-wrapper { overflow-x: visible; }
+    .sub-table { min-width: 0; }
+    .sub-table thead { display: none; }
+    .sub-table, .sub-table tbody { display: block; }
+    .sub-table tr { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; grid-template-areas: "prof name state act" "prof end days code"; align-items: center; column-gap: 8px; row-gap: 2px; padding: 9px 8px 9px 0; border-bottom: 1px solid var(--border); }
+    .sub-table td { display: block; padding: 0; border: none; background: none !important; font-size: 13px; min-width: 0; }
+    .sub-table tr:hover td { background: none; }
+    .sub-table td.c-prof { grid-area: prof; align-self: stretch; display: flex; align-items: center; padding: 0 8px; font-size: 10px; letter-spacing: .5px; max-width: 70px; overflow: hidden; text-overflow: ellipsis; }
+    .sub-table td.c-name { grid-area: name; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-left: 8px; }
+    .sub-table td.c-prof + td.c-name { padding-left: 0; }
+    .sub-table td.c-state { grid-area: state; }
+    .sub-table td.c-act { grid-area: act; }
+    .sub-table td.c-end { grid-area: end; font-size: 12px; color: var(--text-secondary); padding-left: 8px; }
+    .sub-table td.c-prof ~ td.c-end { padding-left: 0; }
+    .sub-table td.c-days { grid-area: days; }
+    .sub-table td.c-code { grid-area: code; justify-self: end; font-size: 12px; }
+    .sub-table td.c-status, .sub-table td.c-dur, .sub-table td.c-start { display: none; }
+    .sub-table td[colspan] { grid-column: 1 / -1; padding: 10px; }
+    .sub-table .sub-suspend { padding: 2px; }
+}
+
+/* Jour de relance dans la fiche client */
+.sub-remind { margin-top: 12px; }
+.sub-remind-row { display: flex; gap: 6px; align-items: center; }
+.sub-remind-row .fin-input { flex: 1; min-width: 0; }
+.sub-remind-row .btn { flex: none; padding: 8px 10px; font-size: 12.5px; }
+.sub-remind-row .btn .material-icons-outlined { font-size: 16px; }
+.sub-remind-hint { display: block; margin-top: 5px; font-size: 11.5px; color: var(--text-secondary); }
+.notif-item.relance .notif-dot { background: #f59e0b; }
+.notif-item.relance .notif-badge { background: rgba(245, 158, 11, .15); color: #f59e0b; }
