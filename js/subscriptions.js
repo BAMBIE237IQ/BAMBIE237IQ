@@ -222,8 +222,8 @@ function renderSubscriptions() {
                             ${conf.hasProfiles ? '<th>Profil</th>' : ''}
                             <th>Noms</th>
                             <th>Statut</th>
-                            <th>Durée</th>
-                            <th>Début</th>
+                            <th class="th-dur">Durée</th>
+                            <th class="th-start">Début</th>
                             <th>Fin</th>
                             <th class="th-days">Jours restants</th>
                             <th>Facturation</th>
@@ -449,7 +449,7 @@ function saveSub() {
         duration: document.getElementById('subDuration').value === 'life' ? 'For Life' : `${document.getElementById('subDuration').value} Mois`,
         code: document.getElementById('subCode').value.trim(),
         paid: document.getElementById('subPaid').value.trim(),
-        remindOn: (document.getElementById('subRemind') || {}).value || null
+        remindDaysBefore: (() => { const v = (document.getElementById('subRemindDays') || {}).value; return v ? parseInt(v, 10) : null; })()
     };
 
     if (!obj.name) return toast("Erreur : Nom requis");

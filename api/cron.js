@@ -25,12 +25,15 @@ function collectAlerts(subs, names) {
     if (!c || !c.end) continue;
     if (c.duration && /life|vie/i.test(c.duration)) continue;
     if (c.status && INACTIVE.test(c.status)) continue;
-    // Jour de relance choisi pour ce client (même s'il n'expire pas encore)
-    if (c.remindOn) {
-      const [ry, rm, rdd] = String(c.remindOn).split('-').map(Number);
-      if (ry && Math.round((Date.UTC(ry, rm - 1, rdd) - today) / 86400000) === 0) {
-        const sv = names.services[c.service]?.name || SERVICES[c.service] || c.service || '';
-        out.relance.push(`${c.name || 'Client'} (${sv})`);
+    // Rappel personnalisé : X jours avant la fin (si défini, s'active exactement ce jour-là)
+    if (c.remindDaysBefore != null) {
+      const [y2, m2, d2] = String(c.end).split('-').map(Number);
+      if (y2) {
+        const diffEnd = Math.round((Date.UTC(y2, m2 - 1, d2) - today) / 86400000);
+        if (diffEnd === c.remindDaysBefore) {
+          const sv = names.services[c.service]?.name || SERVICES[c.service] || c.service || '';
+          out.relance.push(`${c.name || 'Client'} (${sv})`);
+        }
       }
     }
     const [y, m, d] = String(c.end).split('-').map(Number);

@@ -17,11 +17,12 @@ function getSubAlerts() {
         if (c.duration && /life|vie/i.test(c.duration)) continue;
         if (c.status && SUB_INACTIVE.test(c.status)) continue;
         const diff = subDaysLeft(c.end);
-        // Relance personnalisée : le jour choisi (et jusqu'à 7 jours après si pas encore traitée)
-        const rd = c.remindOn ? subDaysLeft(c.remindOn) : null;
-        if (rd !== null && rd <= 0 && rd >= -7) { out.push({ c, diff: rd, relance: true }); continue; }
-        if (diff === null || diff > 5 || diff < -7) continue;
-        out.push({ c, diff });
+        // Rappel personnalisé : X jours avant la fin (sinon seuil par défaut = 5)
+        const threshold = (c.remindDaysBefore != null) ? c.remindDaysBefore : 5;
+        if (diff === null || diff > threshold || diff < -7) continue;
+        // Marquer comme "relance" uniquement le jour du déclenchement personnalisé
+        const relance = c.remindDaysBefore != null && diff === c.remindDaysBefore;
+        out.push({ c, diff, relance });
     }
     // Jour J et les plus proches d'abord, les expirés à la fin
     const rank = d => d < 0 ? 100 - d : d;

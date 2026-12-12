@@ -756,14 +756,17 @@
                     <div style="flex:1;"><label class="fin-label" for="subPaid">Déjà payé <small style="opacity:.7">(vide = tout)</small></label><input type="text" id="subPaid" class="fin-input" inputmode="numeric" placeholder="Ex : 3 000"></div>
                 </div>
                 <div class="sub-remind">
-                    <label class="fin-label" for="subRemind">Jour de relance <small style="opacity:.7">(client qui a du mal à payer)</small></label>
-                    <div class="sub-remind-row">
-                        <input type="date" id="subRemind" class="fin-input">
-                        <button type="button" class="btn" onclick="subRemindIn(3)">+3 j</button>
-                        <button type="button" class="btn" onclick="subRemindIn(7)">+7 j</button>
-                        <button type="button" class="btn" onclick="subRemindIn(0)" title="Pas de relance"><span class="material-icons-outlined">close</span></button>
-                    </div>
-                    <small class="sub-remind-hint">Ce jour-là, le client apparaît dans la cloche 🔔 et tu reçois une notification sur ton téléphone.</small>
+                    <label class="fin-label" for="subRemindDays">Rappel personnalisé <small style="opacity:.7">(client difficile à faire payer)</small></label>
+                    <select id="subRemindDays" class="fin-input">
+                        <option value="">Standard (5 jours avant la fin)</option>
+                        <option value="3">3 jours avant la fin</option>
+                        <option value="7">7 jours avant la fin</option>
+                        <option value="10">10 jours avant la fin</option>
+                        <option value="14">14 jours avant la fin</option>
+                        <option value="21">21 jours avant la fin</option>
+                        <option value="30">30 jours avant la fin</option>
+                    </select>
+                    <small class="sub-remind-hint">Ce jour-là, ce client apparaît dans la cloche 🔔 et tu reçois une notification. Par défaut tout le monde apparaît à J-5.</small>
                 </div>
             </div>
             <div class="modal-actions" style="margin-top:20px;">

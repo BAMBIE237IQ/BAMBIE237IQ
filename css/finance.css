@@ -608,19 +608,26 @@ body.blur-amounts .compare-diff strong:hover {
 .more-list .more-app.more-notes { width: 100%; border-color: rgba(245, 181, 68, .7); background: rgba(245, 181, 68, .08); font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; text-align: left; color: var(--text-primary); }
 .more-list .more-notes .ph-duotone { color: #f5b544; }
 
-/* ---------- Abonnements sur téléphone : compact, sans défilement de côté ---------- */
+/* ---------- Abonnements : barre de boutons et services en ligne défilante (PC + mobile) ---------- */
+#subscriptionsView .section-header, #subscriptionsView .section-header > * { min-width: 0; max-width: 100%; }
+#subscriptionsView .section-actions { display: flex; flex-wrap: nowrap; gap: 6px; overflow-x: auto; width: 100%; max-width: 100%; scrollbar-width: none; margin-top: 8px; padding-bottom: 2px; }
+#subscriptionsView .section-actions::-webkit-scrollbar { display: none; }
+#subscriptionsView .section-actions .btn { flex: none; white-space: nowrap; }
+#subscriptionsView .sub-tabs { flex-wrap: nowrap !important; overflow-x: auto; max-width: 100%; justify-content: flex-start !important; scrollbar-width: none; padding-bottom: 2px; }
+#subscriptionsView .sub-tabs::-webkit-scrollbar { display: none; }
+#subscriptionsView .sub-tabs > * { flex: none; }
+
+/* Colonnes peu utiles cachées sur toutes les tailles d'écran */
+.sub-table td.c-dur, .sub-table th.th-dur { display: none; }
+.sub-table td.c-start, .sub-table th.th-start { display: none; }
+.sub-table { min-width: 480px; }
+
+/* ---------- Abonnements sur téléphone : chaque client = carte 2 lignes ---------- */
 @media (max-width: 768px) {
-    #subscriptionsView .section-header, #subscriptionsView .section-header > * { min-width: 0; max-width: 100%; }
-    #subscriptionsView .section-actions { display: flex; flex-wrap: nowrap; gap: 6px; overflow-x: auto; width: 100%; max-width: 100%; scrollbar-width: none; margin-top: 8px; padding-bottom: 2px; }
-    #subscriptionsView .section-actions::-webkit-scrollbar { display: none; }
-    #subscriptionsView .section-actions .btn { flex: none; padding: 7px 11px; font-size: 12.5px; min-height: 0; white-space: nowrap; }
+    #subscriptionsView .section-actions .btn { padding: 7px 11px; font-size: 12.5px; min-height: 0; }
     #subscriptionsView .section-actions .btn .material-icons-outlined { font-size: 16px; }
-    #subscriptionsView .sub-tabs { flex-wrap: nowrap !important; overflow-x: auto; max-width: 100%; justify-content: flex-start !important; scrollbar-width: none; padding-bottom: 2px; }
-    #subscriptionsView .sub-tabs::-webkit-scrollbar { display: none; }
-    #subscriptionsView .sub-tabs > * { flex: none; }
     #subscriptionsView .period-selector { margin-bottom: 12px !important; }
 
-    /* chaque client = une petite carte de 2 lignes */
     .sub-table-wrapper { overflow-x: visible; }
     .sub-table { min-width: 0; }
     .sub-table thead { display: none; }

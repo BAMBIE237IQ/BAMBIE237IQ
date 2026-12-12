@@ -29,7 +29,7 @@ function subModalExtras(id) {
     document.getElementById('subActions').hidden = !c;
     document.getElementById('subHistTabBtn').hidden = !c;
     document.getElementById('subPaid').value = c && c.paid !== undefined && c.paid !== null ? c.paid : '';
-    const rm = document.getElementById('subRemind'); if (rm) rm.value = (c && c.remindOn) || '';
+    const rd = document.getElementById('subRemindDays'); if (rd) rd.value = (c && c.remindDaysBefore != null) ? String(c.remindDaysBefore) : '';
     showSubTab('fiche');
     if (!c) return;
     const hist = subHistory(c);
@@ -41,14 +41,6 @@ function subModalExtras(id) {
             <div><strong>${fmtDateFr(p.start)} → ${p.end ? fmtDateFr(p.end) : 'à vie'}</strong><span>${escHtml(p.duration || '')}${current ? ' · en cours' : ''}</span></div>
             <div class="hist-amt"><strong>${subAmount(p) ? formatFCFA(subAmount(p)) : '—'}</strong>${subDue(p) ? `<span class="due-chip">reste ${formatFCFA(subDue(p))}</span>` : '<span class="paid-ok">payé</span>'}</div>
         </div>`).join('')}`;
-}
-
-// ----- Jour de relance personnalisé (clients qui ont du mal à payer) -----
-function subRemindIn(days) {
-    const el = document.getElementById('subRemind'); if (!el) return;
-    if (!days) { el.value = ''; return; }
-    const t = new Date(); t.setDate(t.getDate() + days);
-    el.value = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
 }
 
 // ----- Message de relance prêt à copier -----
