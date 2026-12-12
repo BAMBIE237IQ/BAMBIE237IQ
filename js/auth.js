@@ -10,6 +10,9 @@ function initAuth() {
     if (typeof firebase === 'undefined' || !firebase.auth) return;
     // Rester connecté pour toujours sur cet appareil (jusqu'à « Se déconnecter »)
     try { firebase.auth().setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(() => {}); } catch (e) {}
+    // Disque presque plein : Chrome efface les données des sites (dont la connexion Google).
+    // On demande au navigateur de garder celles de l'app pour de bon.
+    try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); } catch (e) {}
     // Retour d'une connexion par redirection (mobile / app installée)
     firebase.auth().getRedirectResult().catch(e => authError(e));
     firebase.auth().onAuthStateChanged(user => {
@@ -33,8 +36,12 @@ function initAuth() {
     });
 }
 
+let signInBusy = false;
 async function signInGoogle() {
+    if (signInBusy) return;          // double clic : une seule fenêtre Google à la fois
+    signInBusy = true;
     try {
+        try { if (navigator.storage && navigator.storage.persist) await navigator.storage.persist(); } catch (e) {}
         const provider = new firebase.auth.GoogleAuthProvider();
         provider.setCustomParameters({ prompt: 'select_account' });
         // Fenêtre de connexion partout : la redirection tourne en rond sur les navigateurs récents
@@ -43,7 +50,7 @@ async function signInGoogle() {
         // Fenêtre bloquée : on bascule sur la redirection
         if (e && /popup-blocked|operation-not-supported/i.test(e.code || '')) { try { await firebase.auth().signInWithRedirect(new firebase.auth.GoogleAuthProvider()); return; } catch (e2) { e = e2; } }
         authError(e);
-    }
+    } finally { signInBusy = false; }
 }
 
 async function signOutGoogle() {
@@ -53,7 +60,7 @@ async function signOutGoogle() {
 }
 
 function authError(e) {
-    if (!e || !e.code) return;
+    if (!e || !e.code || e.code === 'auth/cancelled-popup-request') return;   // 2e clic pendant que la fenêtre est ouverte : rien à dire
     console.warn('Auth', e.code, e.message);
     const msg = {
         'auth/operation-not-allowed': 'Connexion Google pas encore activée dans Firebase (Authentication → Google).',
