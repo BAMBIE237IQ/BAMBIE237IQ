@@ -232,18 +232,22 @@ async function geminiModels(key) {
   modelCache.set(key, { at: Date.now(), list });
   return list;
 }
-async function geminiOne(key, parts, { json = true, maxTokens = 4096 } = {}) {
+async function geminiOne(key, parts, { json = true, maxTokens = 4096, deadline = 0 } = {}) {
   let lastErr = '';
   const errs = [];
   for (const model of await geminiModels(key)) {
+    // une limite de temps : mieux vaut un message clair qu'un « HTTP 504 » de Vercel
+    const left = deadline ? deadline - Date.now() : 0;
+    if (deadline && left < 4000) { errs.push('temps dépassé'); lastErr = 'timeout'; break; }
     const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
       // la clé passe dans l'en-tête : marche avec tous les formats de clé Google
       method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
       body: JSON.stringify({
         contents: [{ role: 'user', parts }],
         generationConfig: { temperature: 0.2, maxOutputTokens: maxTokens, ...(json ? { responseMimeType: 'application/json' } : {}) }
-      })
-    });
+      }),
+      ...(deadline ? { signal: AbortSignal.timeout(left) } : {})
+    }).catch(e => { if (deadline) throw new Error('timeout'); throw e; });
     const j = await r.json().catch(() => ({}));
     if (r.ok) {
       const txt = (((j.candidates || [])[0] || {}).content || { parts: [] }).parts.map(p => p.text || '').join('');
@@ -269,6 +273,7 @@ export async function gemini(keys, parts, opts = {}) {
     try { const r = await geminiOne(list[i], parts, opts); return { ...r, keyIndex: i }; }
     catch (e) {
       const m = String(e && e.message || e); lastErr = m;
+      if (/timeout/i.test(m)) throw new Error('timeout');
       if (/quota|429|RESOURCE_EXHAUSTED|overloaded|503|UNAVAILABLE|high demand/i.test(m)) { quota = true; continue; }  // clé suivante
       if (/API key|API_KEY|invalid/i.test(m) && list.length > 1) continue;   // clé fausse parmi d'autres : on tente les suivantes
       throw e;
@@ -293,6 +298,7 @@ Catégories existantes : ${catNames.length ? catNames.join(' | ') : '(aucune)'}
 
 Règles :
 - "category" : reprends EXACTEMENT une catégorie existante si elle convient. Sinon crée-en une courte (1 à 3 mots, en français, générale et réutilisable, ex : "Musique", "Motion design", "Cuisine", "Business"). Jamais "Divers".
+- "also" : 0 à 2 AUTRES catégories dont la vidéo parle aussi (une vidéo peut toucher plusieurs sujets : ex. une idée de business autour d'un outil GitHub -> category "Business", also ["GitHub tool"]). Mêmes règles que "category" (reprends une catégorie existante si elle convient). [] si la vidéo ne parle que d'un sujet.
 - "summary" : 2 à 4 phrases CONCRÈTES en français : ce qu'on apprend ou voit, avec les noms cités (outils, logiciels, sons/musiques, lieux, prix, étapes). Pas de généralités.
 - "keywords" : 4 à 8 mots-clés courts en français (thèmes, outils, noms), sans #.
 - "title" : un titre court et parlant en français (max 70 caractères).
@@ -300,7 +306,7 @@ Règles :
 - "music" : le titre / l'artiste de la musique si tu le reconnais ou s'il est affiché, sinon "".
 - "speech" : true s'il y a des paroles, sinon false.
 
-Réponds uniquement en JSON : {"category":"","title":"","summary":"","keywords":[],"transcript":"","music":"","speech":false}`;
+Réponds uniquement en JSON : {"category":"","also":[],"title":"","summary":"","keywords":[],"transcript":"","music":"","speech":false}`;
 }
 
 // Applique le résultat : la catégorie choisie à la main (ou par un mot) n'est jamais changée par l'IA
@@ -313,7 +319,8 @@ export async function applyAnalysis(id, item, cats, data, mode, model) {
     transcript: String(data.transcript || '').slice(0, 6000),
     music: String(data.music || '').slice(0, 120),
     speech: !!data.speech,
-    suggested: String(data.category || '').slice(0, 40)
+    suggested: String(data.category || '').slice(0, 40),
+    alsoSuggested: (Array.isArray(data.also) ? data.also : []).map(c => String(c).slice(0, 40)).filter(Boolean).slice(0, 2)
   };
   const patch = { ai };
   if (!item.title && ai.title) patch.title = ai.title;
@@ -322,6 +329,18 @@ export async function applyAnalysis(id, item, cats, data, mode, model) {
     const pick = vaultPickCat(ai.suggested, cats);
     if (pick.isNew) { await fbPut(`reelsVault/cats/${pick.slug}`, { name: pick.name, emoji: vaultEmoji(pick.name), createdAt: Date.now(), byAI: true }); cats[pick.slug] = { name: pick.name }; }
     patch.cat = pick.slug; patch.catBy = 'ai';
+  }
+  // autres sujets de la vidéo (sauf si tu as déjà choisi toi-même)
+  if (item.alsoBy !== 'user') {
+    const main = patch.cat || item.cat;
+    const also = [];
+    for (const name of ai.alsoSuggested) {
+      const pick = vaultPickCat(name, cats);
+      if (pick.slug === 'a-trier' || pick.slug === main || also.includes(pick.slug)) continue;
+      if (pick.isNew) { await fbPut(`reelsVault/cats/${pick.slug}`, { name: pick.name, emoji: vaultEmoji(pick.name), createdAt: Date.now(), byAI: true }); cats[pick.slug] = { name: pick.name }; }
+      also.push(pick.slug);
+    }
+    patch.also = also.length ? also : null; patch.alsoAt = Date.now();
   }
   await fbPatch(`reelsVault/items/${id}`, patch);
   return patch;

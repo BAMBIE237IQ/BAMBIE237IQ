@@ -24,7 +24,8 @@ function vaultAiStats() {
         full: all.filter(i => i.ai && i.ai.level === 'full').length,
         text: all.filter(i => i.ai && i.ai.level === 'text').length,
         none: all.filter(i => !i.ai).length,
-        fail: all.filter(i => (i.aiFail || {}).n >= 3).length,
+        fail: all.filter(vaultIsProblem).length,
+        noAlso: all.filter(i => i.ai && !i.alsoAt).length,
         total: all.length
     };
 }
@@ -64,8 +65,9 @@ function renderVaultAi() {
             <div><b>${s.full}</b><span>écoutées et regardées</span></div>
             <div><b>${s.text}</b><span>rangées d'après le texte</span></div>
             <div><b>${s.none}</b><span>pas encore analysées</span></div>
-            ${s.fail ? `<div class="warn" title="Vidéo privée, supprimée, ou qui demande une connexion. Elle est quand même rangée d’après son texte."><b>${s.fail}</b><span>non téléchargeables (rangées d’après le texte)</span></div>` : ''}
+            ${s.fail ? `<button class="warn" onclick="closeVaultAi();setVaultFilter('fail')" title="Voir la liste"><b>${s.fail}</b><span>non téléchargeables · voir la liste</span></button>` : ''}
         </div>
+        ${key ? `<div class="vai-row vai-sortrow">${vaultAutoSortBtn(true)}${s.noAlso ? `<button class="btn" onclick="vaultAutoSort(true)"${VSORT.running ? ' disabled' : ''}>🧩 Trouver les autres sujets de ${s.noAlso} vidéo${s.noAlso > 1 ? 's' : ''}</button>` : ''}<button class="btn" onclick="closeVaultAi();setVaultFilter('ai')">🤖 Voir ce que l’IA a rangé</button></div>` : ''}
         ${key && s.none ? `<button class="qa-save" id="vaultAiAllBtn" onclick="vaultAnalyzeAll()"${VBG.running ? ' disabled' : ''}>${VBG.running ? `🤖 En cours en arrière-plan ${VBG.done} / ${VBG.total}…` : `🤖 Ranger les ${s.none} vidéo${s.none > 1 ? 's' : ''} en arrière-plan`}</button>
         ${key && s.none ? '<p class="vai-foot">Tu peux fermer cette fenêtre et continuer à utiliser Handy : l’analyse tourne toute seule (petite bulle en bas de l’écran). Ton PC, lui, continue même quand Handy est fermé.</p>' : ''}` : ''}
         <p class="vai-foot">Aucun crédit Claude : tout passe par ta clé Gemini. Elle reste dans ta base Handy, que toi seul peux lire. Une catégorie choisie à la main ou par un mot n'est jamais changée par l'IA.</p>`;
@@ -198,6 +200,59 @@ function vaultAnalyzeAll() { vaultBgStart(); }
 
 // ---------- Pose une question à ton vault ----------
 let vaultAskBusy = false;
+// ---------- Ranger tout selon l'IA ----------
+// 1) les vidéos de « À trier » vont dans la catégorie que l'IA a proposée (tout de suite, sans IA)
+// 2) l'IA cherche les autres sujets de chaque vidéo (business + GitHub…), par lots de 40
+const VSORT = { running: false, done: 0, total: 0 };
+function vaultAutoSortBtn(big) {
+    const n = vaultItems().filter(it => vaultItemCat(it) === VAULT_INBOX && it.ai && it.ai.suggested).length;
+    if (!n && !big) return '<span class="vault-group-hint">Touche une vidéo pour la ranger</span>';
+    if (!n) return '';
+    return `<button class="${big ? 'btn-primary' : 'vault-autosort'}" onclick="event.stopPropagation();vaultAutoSort()"${VSORT.running ? ' disabled' : ''}>🤖 Ranger ${n > 1 ? 'les ' + n : 'la vidéo'} selon l’IA</button>`;
+}
+async function vaultAutoSort(onlyThemes) {
+    if (VSORT.running) return;
+    let moved = 0;
+    if (!onlyThemes) {
+        vaultItems().filter(it => vaultItemCat(it) === VAULT_INBOX && it.ai && it.ai.suggested).forEach(it => {
+            const pick = vaultPickCat(it.ai.suggested);
+            if (pick.slug === VAULT_INBOX) return;
+            vaultEnsureCat(pick);
+            vaultSet(`items/${it.id}/cat`, pick.slug); vaultSet(`items/${it.id}/catBy`, 'ai');
+            moved++;
+        });
+        if (moved) { toast(`🤖 ${moved} vidéo${moved > 1 ? 's rangées' : ' rangée'} selon l’IA`); renderVault(); }
+    }
+    if (!vaultHasKey()) return;
+    const ids = vaultItems().filter(it => it.ai && !it.alsoAt).map(it => it.id);
+    if (!ids.length) { if (onlyThemes) toast('Toutes les vidéos ont déjà leurs sujets'); return; }
+    Object.assign(VSORT, { running: true, done: 0, total: ids.length });
+    renderVaultAi();
+    try {
+        for (let i = 0; i < ids.length; i += 40) {
+            toast(`🧩 L’IA cherche les autres sujets… ${Math.min(i + 40, ids.length)} / ${ids.length}`);
+            const r = await vaultApi('multicat', { ids: ids.slice(i, i + 40) });
+            VSORT.done += (r.done || []).length;
+        }
+        toast(`🧩 Terminé : ${VSORT.done} vidéo${VSORT.done > 1 ? 's' : ''} relues. Une vidéo peut maintenant apparaître dans plusieurs catégories.`);
+    } catch (e) { toast(e.message); }
+    finally { VSORT.running = false; renderVaultAi(); renderVault(); }
+}
+
+// Recherche instantanée dans le vault (sans IA) : les vidéos qui parlent de la question
+function vaultLocalMatches(q, max = 8) {
+    const stop = new Set(['les', 'des', 'une', 'pour', 'dans', 'avec', 'sur', 'qui', 'que', 'quoi', 'est', 'comment', 'quel', 'quelle', 'quels', 'mes', 'moi', 'tout', 'tous', 'video', 'videos', 'faire', 'ont', 'aux', 'par', 'pas', 'plus']);
+    const words = vaultNorm(q).split(' ').filter(w => w.length > 2 && !stop.has(w));
+    if (!words.length) return [];
+    return vaultItems().map(it => {
+        const ai = it.ai || {};
+        const strong = vaultNorm([it.title, ai.title, (ai.keywords || []).join(' '), vaultItemCats(it).map(vaultCatName).join(' ')].join(' '));
+        const weak = vaultNorm([ai.summary, it.note, it.caption, it.author, ai.transcript].join(' '));
+        const score = words.reduce((n, w) => n + (strong.includes(w) ? 3 : weak.includes(w) ? 1 : 0), 0);
+        return { it, score };
+    }).filter(x => x.score > 0).sort((a, b) => b.score - a.score || (b.it.createdAt || 0) - (a.it.createdAt || 0)).slice(0, max).map(x => x.it);
+}
+
 async function vaultAsk() {
     const inp = document.getElementById('vaultAskInput');
     const q = (inp.value || '').trim();
@@ -207,16 +262,22 @@ async function vaultAsk() {
     if (vaultAskBusy) return;
     vaultAskBusy = true;
     box.hidden = false;
-    box.innerHTML = `<div class="va-head"><b>🤖 ${escHtml(q)}</b></div><p class="va-wait">Je cherche dans tes vidéos…</p>`;
+    const head = `<div class="va-head"><b>🤖 ${escHtml(q)}</b><button class="icon-btn" onclick="vaultCloseAnswer()" aria-label="Fermer"><span class="material-icons-outlined">close</span></button></div>`;
+    // les vidéos trouvées s'affichent tout de suite ; la réponse de l'IA arrive en dessous
+    const local = vaultLocalMatches(q);
+    const localHtml = local.length ? `<div class="va-label">Vidéos qui en parlent (${local.length})</div><div class="vault-row">${local.map(it => vaultCardHtml(it, true)).join('')}</div>` : '';
+    box.innerHTML = head + `<p class="va-wait">L’IA lit tes vidéos…</p>` + localHtml;
     try {
         const r = await vaultApi('ask', { question: q });
         const html = escHtml(r.answer || '').replace(/\[(v[a-z0-9]+)\]/g, '').replace(/\n/g, '<br>');
-        const cards = (r.ids || []).map(id => VAULT.items[id] ? vaultCardHtml({ id, ...VAULT.items[id] }, true) : '').join('');
-        box.innerHTML = `<div class="va-head"><b>🤖 ${escHtml(q)}</b><button class="icon-btn" onclick="vaultCloseAnswer()" aria-label="Fermer"><span class="material-icons-outlined">close</span></button></div>
-            <div class="va-text">${html || 'Pas de réponse.'}</div>
-            ${cards ? `<div class="va-label">Vidéos utilisées</div><div class="vault-row">${cards}</div>` : ''}`;
+        const ids = (r.ids || []).filter(id => VAULT.items[id]);
+        const extra = local.filter(it => !ids.includes(it.id));
+        const cards = ids.map(id => vaultCardHtml({ id, ...VAULT.items[id] }, true)).join('');
+        box.innerHTML = head + `<div class="va-text">${html || 'Pas de réponse.'}</div>
+            ${cards ? `<div class="va-label">Vidéos utilisées</div><div class="vault-row">${cards}</div>` : ''}
+            ${extra.length ? `<div class="va-label">Autres vidéos qui en parlent</div><div class="vault-row">${extra.map(it => vaultCardHtml(it, true)).join('')}</div>` : ''}`;
     } catch (e) {
-        box.innerHTML = `<div class="va-head"><b>🤖 ${escHtml(q)}</b><button class="icon-btn" onclick="vaultCloseAnswer()" aria-label="Fermer"><span class="material-icons-outlined">close</span></button></div><p class="vs-ai-fail">${escHtml(e.message)}</p>`;
+        box.innerHTML = head + `<p class="vs-ai-fail">${escHtml(e.message)}</p>` + (localHtml || '<p class="va-wait">Aucune vidéo ne contient ces mots.</p>');
     } finally { vaultAskBusy = false; }
 }
 function vaultCloseAnswer() { const b = document.getElementById('vaultAnswer'); b.hidden = true; b.innerHTML = ''; }

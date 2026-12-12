@@ -27,7 +27,8 @@ const VAULT_PF = {
 let VAULT = { items: {}, cats: {} };
 let vaultDirty = {};            // chemin -> valeur (null = effacer), en attente d'envoi
 let vaultRef = null, vaultFlushTimer = null, vaultLoaded = false;
-let vaultFilter = 'all';        // all | unseen | fav | cat:<slug>
+let vaultFilter = 'all';        // all | unseen | fav | ai | fail | cat:<slug>
+let vaultSheetOpenedAt = 0;
 let vaultQuery = '', vaultSort = 'new', vaultMode = 'grid';   // grid | graph
 let vaultSheetId = null, vaultSheetFiling = false, vaultCatEdit = null;
 let vaultInline = false;        // sur PC : fiche ouverte à droite de la liste, sans fenêtre
@@ -211,13 +212,18 @@ function vaultCatName(slug) { return slug === VAULT_INBOX ? ((VAULT.cats[VAULT_I
 function vaultCatEmoji(slug) { return (VAULT.cats[slug] || {}).emoji || (slug === VAULT_INBOX ? '📥' : vaultEmojiFor(vaultCatName(slug))); }
 function vaultCatList() {
     const counts = {};
-    vaultItems().forEach(it => { const c = VAULT.cats[it.cat] || it.cat === VAULT_INBOX ? it.cat : VAULT_INBOX; counts[c] = (counts[c] || 0) + 1; });
+    vaultItems().forEach(it => vaultItemCats(it).forEach(c => { counts[c] = (counts[c] || 0) + 1; }));
     const slugs = new Set([...Object.keys(VAULT.cats), ...Object.keys(counts)]);
     return [...slugs].map(slug => ({ slug, name: vaultCatName(slug), emoji: vaultCatEmoji(slug), count: counts[slug] || 0 }))
         .filter(c => c.slug !== VAULT_INBOX || c.count)
         .sort((a, b) => (a.slug === VAULT_INBOX) - (b.slug === VAULT_INBOX) || b.count - a.count || a.name.localeCompare(b.name));
 }
 function vaultItemCat(it) { return VAULT.cats[it.cat] || it.cat === VAULT_INBOX ? it.cat : VAULT_INBOX; }
+// Une vidéo peut parler de plusieurs sujets : catégorie principale + « aussi dans »
+function vaultAlso(it) { const main = vaultItemCat(it); return [...new Set(Array.isArray(it.also) ? it.also : Object.values(it.also || {}))].filter(s => s !== main && s !== VAULT_INBOX && VAULT.cats[s]); }
+function vaultItemCats(it) { return [vaultItemCat(it), ...vaultAlso(it)]; }
+function vaultInCat(it, slug) { return vaultItemCats(it).includes(slug); }
+function vaultIsProblem(it) { return !!(it.aiSkip || (it.aiFail || {}).n >= 3) && !(it.ai && it.ai.level === 'full'); }
 function vaultTitle(it) {
     return it.title || it.caption || `Vidéo ${(VAULT_PF[it.platform] || VAULT_PF.web).name}${it.author ? ' de @' + it.author : ''}`;
 }
@@ -306,7 +312,7 @@ async function vaultApi(action, data = {}) {
     return j;
 }
 function vaultAiError(code) {
-    return ({ nokey: "Ajoute d'abord ta clé Gemini (bouton « Analyse IA »)", badkey: 'Clé Gemini refusée : vérifie-la dans « Analyse IA »', quota: "Gemini est surchargé ou ta limite gratuite est atteinte : réessaie dans une minute" })[code] || code;
+    return ({ timeout: "L'IA a mis trop de temps à répondre : réessaie, ou pose une question plus précise", nokey: "Ajoute d'abord ta clé Gemini (bouton « Analyse IA »)", badkey: 'Clé Gemini refusée : vérifie-la dans « Analyse IA »', quota: "Gemini est surchargé ou ta limite gratuite est atteinte : réessaie dans une minute" })[code] || code;
 }
 const vaultAiBusy = new Set();
 async function vaultAnalyze(id, manual) {
@@ -389,11 +395,23 @@ function vaultToggleSeen(id) { const it = VAULT.items[id]; if (!it) return; vaul
 function vaultMove(id, slug) {
     if (!VAULT.items[id]) return;
     if (slug !== VAULT_INBOX && !VAULT.cats[slug]) return;
+    // un 2e appui sur « Ranger » tombait sur la fenêtre qui venait de s'ouvrir et choisissait « À trier » à ta place
+    if (vaultSheetFiling && Date.now() - vaultSheetOpenedAt < 700) return;
     vaultSet(`items/${id}/cat`, slug);
-    vaultSet(`items/${id}/catBy`, 'user');
+    vaultSet(`items/${id}/catBy`, slug === VAULT_INBOX ? 'none' : 'user');
+    const also = vaultAlso(VAULT.items[id] || {}).filter(s => s !== slug);
+    vaultSet(`items/${id}/also`, also.length ? also : null);
     if (vaultSheetFiling) { toast(`Rangée dans ${vaultCatEmoji(slug)} ${vaultCatName(slug)}`); closeVaultSheet(); }
     else renderVaultSheet();
     renderVault();
+}
+function vaultToggleAlso(id, slug) {
+    const it = VAULT.items[id]; if (!it) return;
+    const cur = vaultAlso(it);
+    const next = cur.includes(slug) ? cur.filter(s => s !== slug) : [...cur, slug];
+    vaultSet(`items/${id}/also`, next.length ? next : null);
+    vaultSet(`items/${id}/alsoBy`, 'user');
+    renderVaultSheet(); renderVault();
 }
 function vaultMoveNew(id) {
     const inp = document.getElementById('vaultSheetNewCat');
@@ -447,6 +465,7 @@ function openVaultSheet(id, filing) {
     vaultInline = false;
     vaultSheetId = id;
     vaultSheetFiling = !!filing;
+    vaultSheetOpenedAt = Date.now();
     if (it && !it.seen && !filing) vaultSet(`items/${id}/seen`, true);
     renderVaultSheet(true);
     document.getElementById('vaultOverlay').classList.add('active');
@@ -497,6 +516,8 @@ function renderVaultSheet(fresh) {
         <div class="vs-block">
             ${vaultSheetFiling ? '' : `<div class="vs-label">Catégorie${it.catBy === 'ai' ? '<span class="vs-aibadge">🤖 choisie par l’IA · touche une autre pour corriger</span>' : ''}</div>`}
             <div class="vs-chips">${chips}</div>
+            ${vaultSheetFiling || !cats.length ? '' : `<div class="vs-label vs-also-label">Parle aussi de…<small>${it.alsoBy === 'user' ? 'ton choix' : vaultAlso(it).length ? '🤖 proposé par l’IA · touche pour ajouter / retirer' : 'touche pour ajouter un autre sujet'}</small></div>
+            <div class="vs-chips vs-also">${cats.filter(c => c.slug !== cur).map(c => `<button class="vs-chip${vaultAlso(it).includes(c.slug) ? ' on' : ''}" onclick="vaultToggleAlso('${id}','${escAttr(c.slug)}')">${c.emoji} ${escHtml(c.name)}</button>`).join('')}</div>`}
             <div class="vs-newcat">
                 <input id="vaultSheetNewCat" class="qa-input" placeholder="Nouvelle catégorie (ex : motion design)" maxlength="40" onkeydown="if(event.key==='Enter')vaultMoveNew('${id}')">
                 <button class="btn" onclick="vaultMoveNew('${id}')"><span class="material-icons-outlined">add</span> Créer</button>
@@ -584,7 +605,7 @@ function openVaultCat(slug) {
     document.getElementById('vaultCatName').value = c.name || '';
     document.getElementById('vaultCatName').disabled = slug === VAULT_INBOX;
     document.getElementById('vaultCatEmoji').value = c.emoji || vaultEmojiFor(c.name);
-    const n = vaultItems().filter(it => vaultItemCat(it) === slug).length;
+    const n = vaultItems().filter(it => vaultInCat(it, slug)).length;
     document.getElementById('vaultCatInfo').textContent = `${n} vidéo${n > 1 ? 's' : ''} dans cette catégorie.`;
     document.getElementById('vaultCatDel').hidden = slug === VAULT_INBOX;
     const pl = document.getElementById('vaultPlLink'); if (pl) { pl.hidden = true; pl.innerHTML = ''; }
@@ -626,7 +647,7 @@ function deleteVaultCat() {
 }
 function copyVaultCatLinks() {
     const slug = vaultCatEdit; if (!slug) return;
-    const items = vaultItems().filter(it => vaultItemCat(it) === slug).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    const items = vaultItems().filter(it => vaultInCat(it, slug)).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
     const txt = `${vaultCatEmoji(slug)} ${vaultCatName(slug)}\n` + items.map(it => `• ${vaultTitle(it).slice(0, 80)}\n  ${it.url}`).join('\n');
     navigator.clipboard ? navigator.clipboard.writeText(txt).then(() => toast(`${items.length} liens copiés`)) : prompt('Copie :', txt);
 }
@@ -656,12 +677,14 @@ function vaultFiltered() {
     let list = vaultItems();
     if (vaultFilter === 'unseen') list = list.filter(it => !it.seen);
     else if (vaultFilter === 'fav') list = list.filter(it => it.fav);
-    else if (vaultFilter.startsWith('cat:')) { const s = vaultFilter.slice(4); list = list.filter(it => vaultItemCat(it) === s); }
+    else if (vaultFilter === 'ai') list = list.filter(it => it.catBy === 'ai');
+    else if (vaultFilter === 'fail') list = list.filter(vaultIsProblem);
+    else if (vaultFilter.startsWith('cat:')) { const s = vaultFilter.slice(4); list = list.filter(it => vaultInCat(it, s)); }
     if (vaultQuery) {
         const words = vaultNorm(vaultQuery).split(' ').filter(Boolean);
         list = list.filter(it => {
             const ai = it.ai || {};
-            const hay = vaultNorm([it.title, it.author, it.note, it.caption, vaultCatName(vaultItemCat(it)), (VAULT_PF[it.platform] || {}).name,
+            const hay = vaultNorm([it.title, it.author, it.note, it.caption, vaultItemCats(it).map(vaultCatName).join(' '), (VAULT_PF[it.platform] || {}).name,
                 ai.title, ai.summary, (ai.keywords || []).join(' '), ai.music, ai.transcript].join(' '));
             return words.every(w => hay.includes(w));
         });
@@ -702,7 +725,8 @@ function vaultCardHtml(it, showCat) {
         <div class="vault-body">
             <strong>${escHtml(vaultTitle(it))}</strong>
             <small>${it.author ? '@' + escHtml(it.author) + ' · ' : ''}${vaultAgo(it.createdAt)}</small>
-            ${showCat ? `<span class="vault-catchip">${vaultCatEmoji(cat)} ${escHtml(vaultCatName(cat))}</span>` : ''}
+            ${showCat ? `<span class="vault-catchip">${vaultCatEmoji(cat)} ${escHtml(vaultCatName(cat))}</span>${vaultAlso(it).map(s => `<span class="vault-catchip also">+ ${vaultCatEmoji(s)} ${escHtml(vaultCatName(s))}</span>`).join('')}` : ''}
+            ${vaultFilter === 'fail' && it.aiFail ? `<p class="vault-failwhy">⚠️ ${escHtml(String(it.aiFail.reason || 'téléchargement impossible').slice(0, 140))} · ${it.aiFail.n} essai${it.aiFail.n > 1 ? 's' : ''}</p>` : ''}
             ${snip ? `<p class="vault-snip">🗣️ « ${escHtml(snip)} »</p>` : it.note ? `<p class="vault-note">${escHtml(it.note)}</p>` : ai.summary ? `<p class="vault-aisum">🤖 ${escHtml(ai.summary)}</p>` : ''}
         </div>
     </article>`;
@@ -771,6 +795,8 @@ function renderVault() {
     if (!document.getElementById('vaultView')) return;
     const all = vaultItems();
     const unseen = all.filter(it => !it.seen).length, favs = all.filter(it => it.fav).length;
+    const byAi = all.filter(it => it.catBy === 'ai').length, probs = all.filter(vaultIsProblem).length;
+    if ((vaultFilter === 'ai' && !byAi) || (vaultFilter === 'fail' && !probs)) vaultFilter = 'all';
     const cats = vaultCatList();
     if (vaultFilter.startsWith('cat:') && !cats.some(c => 'cat:' + c.slug === vaultFilter)) vaultFilter = 'all';
 
@@ -785,6 +811,7 @@ function renderVault() {
     const active = vaultFilter.startsWith('cat:') ? vaultFilter.slice(4) : null;
     document.getElementById('vaultChips').innerHTML =
         chip('all', 'Tout', all.length) + chip('unseen', '<span class="material-icons-outlined">visibility_off</span>À voir', unseen) + chip('fav', '<span class="material-icons-outlined">star</span>Favoris', favs)
+        + (byAi ? chip('ai', '🤖 Rangées par l’IA', byAi) : '') + (probs ? chip('fail', '⚠️ Problèmes', probs, ' warn') : '')
         + '<span class="vault-chip-sep"></span>'
         + cats.map(c => chip('cat:' + c.slug, `${c.emoji} ${escHtml(c.name)}`, c.count, c.slug === VAULT_INBOX ? ' inbox' : '')).join('')
         + (active && !vaultWide() ? `<button class="vault-chip edit" onclick="openVaultCat('${escAttr(active)}')"><span class="material-icons-outlined">edit</span>Modifier « ${escHtml(vaultCatName(active))} »</button>` : '');
@@ -817,11 +844,11 @@ function renderVaultGrid(fresh) {
         const keep = {};
         box.querySelectorAll('.vq-block').forEach(b => { keep[b.dataset.slug] = b.querySelector('.vq-grid').scrollLeft; });
         box.innerHTML = `<div class="vault-quads${ordered.length === 1 ? ' one' : ''}">${ordered.map(g => {
-            const items = list.filter(it => vaultItemCat(it) === g.slug);
+            const items = list.filter(it => vaultInCat(it, g.slug));
             return `<section class="vq-block${g.slug === VAULT_INBOX ? ' inbox' : ''}" data-slug="${escAttr(g.slug)}">
                 <header>
                     <button class="vq-title" onclick="setVaultFilter('cat:${escAttr(g.slug)}')" title="Agrandir"><span class="vault-group-emoji">${g.emoji}</span><b>${escHtml(g.name)}</b><small>${items.length}</small></button>
-                    ${g.slug === VAULT_INBOX ? '<span class="vault-group-hint">Touche une vidéo pour la ranger</span>' : ''}
+                    ${g.slug === VAULT_INBOX ? vaultAutoSortBtn() : ''}
                     ${items.length > (g.slug === VAULT_INBOX ? 8 : 4) ? `<button class="icon-btn vq-arrow" onclick="vaultRowScroll(this,-1)" aria-label="Vidéos précédentes"><span class="material-icons-outlined">chevron_left</span></button><button class="icon-btn vq-arrow" onclick="vaultRowScroll(this,1)" aria-label="Vidéos suivantes"><span class="material-icons-outlined">chevron_right</span></button>` : ''}
                     <button class="icon-btn vq-open" onclick="setVaultFilter('cat:${escAttr(g.slug)}')" aria-label="Agrandir ${escAttr(g.name)}"><span class="material-icons-outlined">open_in_full</span></button>
                 </header>
@@ -837,11 +864,11 @@ function renderVaultGrid(fresh) {
         const inbox = groups.find(g => g.slug === VAULT_INBOX);
         const ordered = inbox ? [inbox, ...groups.filter(g => g !== inbox)] : groups;
         box.innerHTML = ordered.map(g => {
-            const items = list.filter(it => vaultItemCat(it) === g.slug);
+            const items = list.filter(it => vaultInCat(it, g.slug));
             const shown = items.slice(0, 8);
             return `<section class="vault-group${g.slug === VAULT_INBOX ? ' inbox' : ''}">
                 <header><button class="vault-group-title" onclick="setVaultFilter('cat:${escAttr(g.slug)}')"><span class="vault-group-emoji">${g.emoji}</span>${escHtml(g.name)}<small>${g.count}</small><span class="material-icons-outlined">chevron_right</span></button>
-                ${g.slug === VAULT_INBOX ? '<span class="vault-group-hint">Touche une vidéo pour la ranger</span>' : ''}</header>
+                ${g.slug === VAULT_INBOX ? vaultAutoSortBtn() : ''}</header>
                 <div class="vault-row">${shown.map(it => vaultCardHtml(it, false)).join('')}${items.length > shown.length ? `<button class="vault-more" onclick="setVaultFilter('cat:${escAttr(g.slug)}')">+${items.length - shown.length}<small>voir tout</small></button>` : ''}</div>
             </section>`;
         }).join('');
@@ -853,13 +880,15 @@ function renderVaultGrid(fresh) {
     }
     const catSlug = vaultFilter.startsWith('cat:') ? vaultFilter.slice(4) : null;
     const label = catSlug ? `<span class="vault-group-emoji">${vaultCatEmoji(catSlug)}</span><b>${escHtml(vaultCatName(catSlug))}</b>`
-        : `<b>${vaultQuery ? 'Résultats' : vaultFilter === 'fav' ? 'Favoris' : vaultFilter === 'unseen' ? 'À voir' : 'Toutes les vidéos'}</b>`;
+        : `<b>${vaultQuery ? 'Résultats' : vaultFilter === 'fav' ? 'Favoris' : vaultFilter === 'unseen' ? 'À voir' : vaultFilter === 'ai' ? '🤖 Rangées par l’IA' : vaultFilter === 'fail' ? '⚠️ Vidéos à problème' : 'Toutes les vidéos'}</b>`;
     const bar = vaultFilter !== 'all' || vaultQuery ? `<div class="vault-cathead">
         ${vaultFilter !== 'all' ? `<button class="btn" onclick="vaultBack()" title="Retour (Échap)"><span class="material-icons-outlined">arrow_back</span> Retour</button>` : ''}
         <span class="vault-cathead-name">${label}<small>${list.length}</small></span>
         ${catSlug ? `<button class="btn" onclick="openVaultCat('${escAttr(catSlug)}')"><span class="material-icons-outlined">edit</span> Modifier</button>` : ''}
     </div>` : '';
-    box.innerHTML = bar + `<div class="vault-grid">${list.map(it => vaultCardHtml(it, !catSlug)).join('')}</div>`;
+    const intro = vaultFilter === 'fail' ? '<p class="vault-listintro">Ton PC n’a pas pu télécharger ces vidéos (privées, supprimées, ou qui demandent une connexion). Elles sont rangées d’après leur titre et leur description. Ouvre-en une puis touche ↻ pour réessayer.</p>'
+        : vaultFilter === 'ai' ? '<p class="vault-listintro">Les vidéos que l’IA a rangées toute seule, avec la catégorie choisie. Ouvre-en une et touche une autre catégorie pour corriger : ton choix passe toujours avant.</p>' : '';
+    box.innerHTML = bar + intro + `<div class="vault-grid">${list.map(it => vaultCardHtml(it, !catSlug)).join('')}</div>`;
 }
 
 // ---------- Partage depuis le téléphone (Handy installée) ----------
