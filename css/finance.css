@@ -613,7 +613,7 @@ body.blur-amounts .compare-diff strong:hover {
 #subscriptionsView .section-actions { display: flex; flex-wrap: nowrap; gap: 6px; overflow-x: auto; width: 100%; max-width: 100%; scrollbar-width: none; margin-top: 8px; padding-bottom: 2px; }
 #subscriptionsView .section-actions::-webkit-scrollbar { display: none; }
 #subscriptionsView .section-actions .btn { flex: none; white-space: nowrap; }
-#subscriptionsView .sub-tabs { flex-wrap: nowrap !important; overflow-x: auto; max-width: 100%; justify-content: flex-start !important; scrollbar-width: none; padding-bottom: 2px; }
+#subscriptionsView .sub-tabs { flex-wrap: nowrap !important; overflow-x: auto !important; overflow-y: hidden !important; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; touch-action: pan-x; max-width: 100%; width: 100% !important; justify-content: flex-start !important; scrollbar-width: none; padding: 2px 2px 4px !important; }
 #subscriptionsView .sub-tabs::-webkit-scrollbar { display: none; }
 #subscriptionsView .sub-tabs > * { flex: none; }
 
