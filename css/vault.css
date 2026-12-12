@@ -337,8 +337,9 @@
     .vault-sheet-body.inline > .vs-player.tall { height: min(570px, calc(var(--sh) - 110px)); }
 }
 @media (min-width: 900px) and (max-width: 1250px) {
-    .vault-sheet-body.inline { display: flex; }
-    .vault-sheet-body.inline > .vs-player.tall { position: static; height: 60vh; width: auto; }
+    .vault-sheet-body.inline { display: flex; flex-direction: column; }
+    /* « position: static » laissait la vidéo sortir de son cadre et recouvrir toute la fiche (champs impossibles à toucher) */
+    .vault-sheet-body.inline > .vs-player.tall { position: relative; flex: none; align-self: center; height: 60vh; width: auto; max-width: 100%; aspect-ratio: 9 / 16; }
 }
 
 /* Bulle d'analyse en arrière-plan */

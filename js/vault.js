@@ -948,3 +948,27 @@ vaultWideMq.addEventListener && vaultWideMq.addEventListener('change', () => {
         vaultHandleShare();
     }, 0);
 })();
+
+// Le lecteur TikTok / Instagram / YouTube se lance à l'ouverture et prend le clavier pour lui :
+// ce que tu tapais (nouvelle catégorie, note) partait dans la vidéo. On rend le clavier au champ,
+// sauf si tu as vraiment touché la vidéo (le doigt / la souris est dessus).
+document.addEventListener('focusout', e => {
+    const el = e.target;
+    if (!el || !/INPUT|TEXTAREA/.test(el.tagName) || !el.closest('.vault-sheet-body')) return;
+    setTimeout(() => {
+        const a = document.activeElement;
+        if (a && a.tagName === 'IFRAME' && !a.matches(':hover') && document.contains(el)) el.focus({ preventScroll: true });
+    }, 0);
+});
+window.addEventListener('blur', () => {
+    // le lecteur peut aussi voler le clavier sans que le champ ait eu le temps de « perdre » le focus
+    setTimeout(() => {
+        const a = document.activeElement, last = vaultLastField;
+        if (a && a.tagName === 'IFRAME' && !a.matches(':hover') && last && document.contains(last) && Date.now() - vaultLastFieldAt < 15000) last.focus({ preventScroll: true });
+    }, 0);
+});
+let vaultLastField = null, vaultLastFieldAt = 0;
+document.addEventListener('focusin', e => {
+    const el = e.target;
+    if (el && /INPUT|TEXTAREA/.test(el.tagName) && el.closest('.vault-sheet-body')) { vaultLastField = el; vaultLastFieldAt = Date.now(); }
+});
