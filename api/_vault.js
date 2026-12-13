@@ -305,8 +305,17 @@ Règles :
 - "transcript" : ${mode === 'full' ? "la transcription fidèle de ce qui est dit (langue d'origine), vide s'il n'y a pas de paroles. Maximum 3500 caractères." : 'chaîne vide.'}
 - "music" : le titre / l'artiste de la musique si tu le reconnais ou s'il est affiché, sinon "".
 - "speech" : true s'il y a des paroles, sinon false.
+- "idea" : en UNE phrase, l'idée concrète à retenir ou à refaire (ex : "Vendre des templates Notion sur Gumroad"). "" si la vidéo n'apporte rien d'actionnable.
+- "steps" : 0 à 8 étapes concrètes montrées ou expliquées, dans l'ordre (phrases courtes). [] s'il n'y en a pas.
+- "tools" : 0 à 8 outils, sites, logiciels, dépôts GitHub, livres ou liens cités (le nom tel quel, avec l'adresse si elle est donnée).
 
-Réponds uniquement en JSON : {"category":"","also":[],"title":"","summary":"","keywords":[],"transcript":"","music":"","speech":false}`;
+Réponds uniquement en JSON : {"category":"","also":[],"idea":"","steps":[],"tools":[],"title":"","summary":"","keywords":[],"transcript":"","music":"","speech":false}`;
+}
+
+// Fiche pratique : l'idée à retenir, les étapes, les outils cités
+export function vaultFiche(d) {
+  const list = (v, n, len) => (Array.isArray(v) ? v : []).map(x => String(x || '').trim()).filter(Boolean).slice(0, n).map(x => x.slice(0, len));
+  return { idea: String(d.idea || '').slice(0, 240), steps: list(d.steps, 8, 220), tools: list(d.tools, 8, 160), at: Date.now() };
 }
 
 // Applique le résultat : la catégorie choisie à la main (ou par un mot) n'est jamais changée par l'IA
@@ -322,7 +331,7 @@ export async function applyAnalysis(id, item, cats, data, mode, model) {
     suggested: String(data.category || '').slice(0, 40),
     alsoSuggested: (Array.isArray(data.also) ? data.also : []).map(c => String(c).slice(0, 40)).filter(Boolean).slice(0, 2)
   };
-  const patch = { ai };
+  const patch = { ai, fiche: vaultFiche(data) };
   if (!item.title && ai.title) patch.title = ai.title;
   const locked = item.catBy === 'user' || item.catBy === 'word';
   if (!locked && ai.suggested) {

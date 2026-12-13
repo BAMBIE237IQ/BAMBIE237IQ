@@ -25,7 +25,8 @@ function vaultAiStats() {
         text: all.filter(i => i.ai && i.ai.level === 'text').length,
         none: all.filter(i => !i.ai).length,
         fail: all.filter(vaultIsProblem).length,
-        noAlso: all.filter(i => i.ai && !i.alsoAt).length,
+        noAlso: all.filter(i => i.ai && !i.fiche).length,
+        saved: all.filter(i => i.media && i.media.url).length,
         total: all.length
     };
 }
@@ -65,9 +66,10 @@ function renderVaultAi() {
             <div><b>${s.full}</b><span>écoutées et regardées</span></div>
             <div><b>${s.text}</b><span>rangées d'après le texte</span></div>
             <div><b>${s.none}</b><span>pas encore analysées</span></div>
+            <div title="Copies rangées dans Cloudflare R2 (10 Go gratuits)"><b>${s.saved}</b><span>copies sauvegardées${(st.mediaStats || {}).size ? ` · ${((st.mediaStats.size) / 1e9).toFixed(2)} Go / 10` : ''}${st.mediaFull ? ' · plein' : ''}</span></div>
             ${s.fail ? `<button class="warn" onclick="closeVaultAi();setVaultFilter('fail')" title="Voir la liste"><b>${s.fail}</b><span>non téléchargeables · voir la liste</span></button>` : ''}
         </div>
-        ${key ? `<div class="vai-row vai-sortrow">${vaultAutoSortBtn(true)}${s.noAlso ? `<button class="btn" onclick="vaultAutoSort(true)"${VSORT.running ? ' disabled' : ''}>🧩 Trouver les autres sujets de ${s.noAlso} vidéo${s.noAlso > 1 ? 's' : ''}</button>` : ''}<button class="btn" onclick="closeVaultAi();setVaultFilter('ai')">🤖 Voir ce que l’IA a rangé</button></div>` : ''}
+        ${key ? `<div class="vai-row vai-sortrow">${vaultAutoSortBtn(true)}${s.noAlso ? `<button class="btn" onclick="vaultAutoSort(true)"${VSORT.running ? ' disabled' : ''}>🧩 Compléter les fiches de ${s.noAlso} vidéo${s.noAlso > 1 ? 's' : ''} (autres sujets, idée, étapes, outils)</button>` : ''}<button class="btn" onclick="closeVaultAi();setVaultFilter('ai')">🤖 Voir ce que l’IA a rangé</button></div>` : ''}
         ${key && s.none ? `<button class="qa-save" id="vaultAiAllBtn" onclick="vaultAnalyzeAll()"${VBG.running ? ' disabled' : ''}>${VBG.running ? `🤖 En cours en arrière-plan ${VBG.done} / ${VBG.total}…` : `🤖 Ranger les ${s.none} vidéo${s.none > 1 ? 's' : ''} en arrière-plan`}</button>
         ${key && s.none ? '<p class="vai-foot">Tu peux fermer cette fenêtre et continuer à utiliser Handy : l’analyse tourne toute seule (petite bulle en bas de l’écran). Ton PC, lui, continue même quand Handy est fermé.</p>' : ''}` : ''}
         <p class="vai-foot">Aucun crédit Claude : tout passe par ta clé Gemini. Elle reste dans ta base Handy, que toi seul peux lire. Une catégorie choisie à la main ou par un mot n'est jamais changée par l'IA.</p>`;
@@ -224,17 +226,17 @@ async function vaultAutoSort(onlyThemes) {
         if (moved) { toast(`🤖 ${moved} vidéo${moved > 1 ? 's rangées' : ' rangée'} selon l’IA`); renderVault(); }
     }
     if (!vaultHasKey()) return;
-    const ids = vaultItems().filter(it => it.ai && !it.alsoAt).map(it => it.id);
-    if (!ids.length) { if (onlyThemes) toast('Toutes les vidéos ont déjà leurs sujets'); return; }
+    const ids = vaultItems().filter(it => it.ai && !it.fiche).map(it => it.id);
+    if (!ids.length) { if (onlyThemes) toast('Toutes les fiches sont déjà complètes'); return; }
     Object.assign(VSORT, { running: true, done: 0, total: ids.length });
     renderVaultAi();
     try {
-        for (let i = 0; i < ids.length; i += 40) {
-            toast(`🧩 L’IA cherche les autres sujets… ${Math.min(i + 40, ids.length)} / ${ids.length}`);
-            const r = await vaultApi('multicat', { ids: ids.slice(i, i + 40) });
+        for (let i = 0; i < ids.length; i += 15) {
+            toast(`🧩 L’IA complète les fiches… ${Math.min(i + 15, ids.length)} / ${ids.length}`);
+            const r = await vaultApi('multicat', { ids: ids.slice(i, i + 15) });
             VSORT.done += (r.done || []).length;
         }
-        toast(`🧩 Terminé : ${VSORT.done} vidéo${VSORT.done > 1 ? 's' : ''} relues. Une vidéo peut maintenant apparaître dans plusieurs catégories.`);
+        toast(`🧩 Terminé : ${VSORT.done} fiche${VSORT.done > 1 ? 's' : ''} complétée${VSORT.done > 1 ? 's' : ''} (sujets, idée, étapes, outils).`);
     } catch (e) { toast(e.message); }
     finally { VSORT.running = false; renderVaultAi(); renderVault(); }
 }

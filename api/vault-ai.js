@@ -6,7 +6,7 @@
 //   testkey  : vérifie la clé Gemini
 //   queue / fail : réservés au programme du PC (handy_worker.py), qui télécharge les vidéos
 // Accès : ton compte Google (jeton Firebase de l'app) ou le jeton du PC (reelsVault/settings/workerToken).
-import { fbGet, fbPut, fbPatch, gemini, geminiKeyList, analysisPrompt, applyAnalysis, vaultNorm, vaultPickCat, vaultEmoji, FB_URL } from './_vault.js';
+import { fbGet, fbPut, fbPatch, gemini, geminiKeyList, analysisPrompt, applyAnalysis, vaultNorm, vaultPickCat, vaultEmoji, vaultFiche, FB_URL } from './_vault.js';
 
 const APP_URL = 'https://bambie-237-iq.vercel.app';
 
@@ -71,22 +71,26 @@ Réponds en JSON : {"answer":"ta réponse (tu peux utiliser des tirets pour les 
 async function multicat(ids, settings) {
   const items = (await fbGet('reelsVault/items')) || {};
   const cats = (await fbGet('reelsVault/cats')) || {};
-  const list = (ids || []).map(String).filter(id => items[id] && items[id].url).slice(0, 40);
+  const list = (ids || []).map(String).filter(id => items[id] && items[id].url).slice(0, 15);
   if (!list.length) return { done: [] };
   const lines = list.map(id => {
     const it = items[id], ai = it.ai || {};
-    return `[${id}] ${it.title || ai.title || ''} | ${(ai.summary || it.caption || '').slice(0, 350)} | mots-clés : ${(ai.keywords || []).join(', ')}`;
+    return `[${id}] ${it.title || ai.title || ''} | ${(ai.summary || it.caption || '').slice(0, 400)} | mots-clés : ${(ai.keywords || []).join(', ')}${ai.transcript ? '\nce qui est dit : ' + ai.transcript.slice(0, 1600) : ''}`;
   });
   const names = Object.values(cats).map(c => c && c.name).filter(Boolean);
   const prompt = `Tu ranges les vidéos sauvegardées d'un créateur francophone. Une vidéo peut parler de PLUSIEURS sujets (ex. une idée de business autour d'un outil GitHub = "Business" + "GitHub tool").
 Catégories existantes : ${names.join(' | ') || '(aucune)'}
-Pour chaque vidéo, donne "main" (le sujet principal) et "also" (0 à 2 autres sujets dont elle parle vraiment). Reprends EXACTEMENT une catégorie existante quand elle convient, sinon crée-en une courte (1 à 3 mots, française, réutilisable). Jamais "Divers", jamais "À trier".
+Pour chaque vidéo, donne :
+- "main" (le sujet principal) et "also" (0 à 2 autres sujets dont elle parle vraiment). Reprends EXACTEMENT une catégorie existante quand elle convient, sinon crée-en une courte (1 à 3 mots, française, réutilisable). Jamais "Divers", jamais "À trier".
+- "idea" : en une phrase, l'idée concrète à retenir ou à refaire ("" si rien d'actionnable).
+- "steps" : 0 à 6 étapes concrètes expliquées dans la vidéo, phrases courtes.
+- "tools" : 0 à 6 outils, sites, logiciels, dépôts GitHub ou liens cités, tels quels.
 
 Vidéos :
-${lines.join('\n')}
+${lines.join('\n\n')}
 
-Réponds en JSON : {"items":[{"id":"","main":"","also":[]}]}`;
-  const { data } = await gemini(settings.geminiKey, [{ text: prompt }], { maxTokens: 4000, deadline: Date.now() + 50000 });
+Réponds en JSON : {"items":[{"id":"","main":"","also":[],"idea":"","steps":[],"tools":[]}]}`;
+  const { data } = await gemini(settings.geminiKey, [{ text: prompt }], { maxTokens: 7000, deadline: Date.now() + 52000 });
   const upd = {}; const done = [];
   for (const r of (data.items || [])) {
     const id = String(r.id || '').replace(/[\[\]]/g, ''); const it = items[id];
@@ -100,10 +104,68 @@ Réponds en JSON : {"items":[{"id":"","main":"","also":[]}]}`;
       upd[`items/${id}/also`] = also.length ? also : null;
     }
     upd[`items/${id}/alsoAt`] = Date.now();
+    upd[`items/${id}/fiche`] = vaultFiche(r);
     done.push(id);
   }
   if (Object.keys(upd).length) await fbPatch('reelsVault', upd);
   return { done };
+}
+
+// ---------- Assistant : tes directives + les vidéos choisies -> plan, document, tâches ----------
+function videoContext(items, cats, ids) {
+  const per = ids.length > 25 ? 900 : ids.length > 10 ? 2000 : 4000;
+  return ids.map(id => {
+    const it = items[id], ai = it.ai || {}, f = it.fiche || {};
+    const catNames = [it.cat, ...(it.also || [])].map(s => (cats[s] || {}).name).filter(Boolean).join(', ');
+    return `### Vidéo [${id}] : ${it.title || ai.title || ''}
+lien : ${it.url} | auteur : @${it.author || '?'} | catégories : ${catNames || 'À trier'}
+résumé : ${ai.summary || it.caption || ''}
+${f.idea ? 'idée : ' + f.idea + '\n' : ''}${(f.steps || []).length ? 'étapes : ' + f.steps.join(' / ') + '\n' : ''}${(f.tools || []).length ? 'outils cités : ' + f.tools.join(', ') + '\n' : ''}${it.note ? 'ma note : ' + it.note + '\n' : ''}${ai.transcript ? 'ce qui est dit : ' + ai.transcript.slice(0, per) : ''}`;
+  }).join('\n\n').slice(0, 160000);
+}
+async function assist(body, settings) {
+  const items = (await fbGet('reelsVault/items')) || {};
+  const cats = (await fbGet('reelsVault/cats')) || {};
+  const ids = (body.ids || []).map(String).filter(id => items[id] && items[id].url).slice(0, 60);
+  const msgs = (body.messages || []).slice(-12).map(m => `${m.role === 'ai' ? 'ASSISTANT' : 'MOI'} : ${String(m.text || '').slice(0, 6000)}`);
+  if (!msgs.length) return { error: 'message vide' };
+  const prompt = `Tu es l'assistant personnel de Handy, un créateur et entrepreneur francophone (Cameroun). Il a sauvegardé des vidéos (TikTok, Reels, Shorts) et veut les transformer en actions : plans, projets, tâches, documents.
+Règles :
+- Combine SES directives (ce qu'il écrit) avec les références clés des vidéos ci-dessous : noms, outils, étapes, chiffres, prix, conseils. Cite la vidéo source entre crochets, ex. [${ids[0] || 'v123'}].
+- N'invente pas ce que disent les vidéos. Si une info manque, dis-le ou propose une piste en la présentant comme ta suggestion.
+- Écris en français clair, concret, en Markdown simple : titres (## …), listes (- …), listes numérotées, **gras**. Pas de tableau.
+- Quand il demande un document, un plan ou un résumé, produis un texte complet, bien structuré, prêt à être exporté en PDF.
+- Propose des tâches concrètes (verbe d'action, courtes) quand c'est utile.
+
+Vidéos choisies (${ids.length}) :
+${ids.length ? videoContext(items, cats, ids) : '(aucune : réponds avec tes connaissances générales)'}
+
+Conversation :
+${msgs.join('\n\n')}
+
+Réponds en JSON : {"title":"titre court du document (max 60 caractères)","reply":"ta réponse en Markdown","tasks":[{"title":"tâche courte","detail":"précision ou référence [id]"}]}`;
+  const { data } = await gemini(settings.geminiKey, [{ text: prompt }], { maxTokens: 6000, deadline: Date.now() + 54000 });
+  const tasks = (Array.isArray(data.tasks) ? data.tasks : []).map(t => ({ title: String(t.title || t || '').slice(0, 140), detail: String(t.detail || '').slice(0, 300) })).filter(t => t.title).slice(0, 20);
+  return { title: String(data.title || '').slice(0, 80), reply: String(data.reply || ''), tasks };
+}
+async function ideas(settings) {
+  const items = (await fbGet('reelsVault/items')) || {};
+  const list = Object.entries(items).filter(([, it]) => it && it.url && it.ai);
+  if (list.length < 2) return { groups: [] };
+  const lines = list.map(([id, it]) => `[${id}] ${(it.fiche || {}).idea || it.title || (it.ai || {}).title || ''} — ${((it.ai || {}).summary || '').slice(0, 160)}`);
+  const prompt = `Voici les vidéos sauvegardées d'un créateur. Regroupe celles qui parlent de la MÊME idée ou du même projet (pas seulement du même grand thème : ex. "Vendre des templates Notion", "Automatiser Instagram avec n8n", "Monter des Shorts avec CapCut").
+- Chaque groupe : au moins 2 vidéos, un nom court et parlant (3 à 7 mots), une phrase qui résume l'idée commune.
+- Une vidéo peut aller dans 2 groupes au maximum. Les vidéos isolées ne vont dans aucun groupe.
+- Du groupe le plus utile au moins utile. 25 groupes maximum.
+
+${lines.join('\n').slice(0, 120000)}
+
+Réponds en JSON : {"groups":[{"name":"","summary":"","ids":[]}]}`;
+  const { data } = await gemini(settings.geminiKey, [{ text: prompt }], { maxTokens: 6000, deadline: Date.now() + 54000 });
+  const groups = (data.groups || []).map(g => ({ name: String(g.name || '').slice(0, 80), summary: String(g.summary || '').slice(0, 300),
+    ids: [...new Set((g.ids || []).map(x => String(x).replace(/[\[\]]/g, '')).filter(id => items[id]))] })).filter(g => g.name && g.ids.length >= 2).slice(0, 25);
+  await fbPut('reelsVault/ideas', { at: Date.now(), groups });
+  return { groups };
 }
 
 async function playlist(cat) {
@@ -153,6 +215,29 @@ export default async function handler(req, res) {
         await fbPut('reelsVault/settings/pcStatus', { state: todo.length ? 'work' : 'idle', left: todo.length, at: Date.now() });
         return res.status(200).json({ items: todo.slice(0, 1) });   // une vidéo à la fois : 3 par minute max
       }
+      // Copies des vidéos (Cloudflare R2) : le PC demande la suivante à sauvegarder
+      if (action === 'archive-queue') {
+        if (settings.mediaFull) return res.status(200).json({ items: [], full: true });
+        const items = (await fbGet('reelsVault/items')) || {};
+        const todo = Object.entries(items)
+          .filter(([, it]) => it && it.url && !(it.media && it.media.url) && !it.mediaSkip && !(((it.mediaFail || {}).n || 0) >= 3 && Date.now() - ((it.mediaFail || {}).at || 0) < 24 * 3600e3))
+          .sort((a, b) => (b[1].createdAt || 0) - (a[1].createdAt || 0));
+        return res.status(200).json({ items: todo.slice(0, 1).map(([id, it]) => ({ id, url: it.url, platform: it.platform })), left: todo.length });
+      }
+      if (action === 'media') {
+        if (!body.id || !/^https:\/\//.test(String(body.url || ''))) return res.status(400).json({ error: 'media' });
+        await fbPatch(`reelsVault/items/${body.id}`, { media: { url: String(body.url).slice(0, 300), size: Number(body.size) || 0, at: Date.now() }, mediaFail: null });
+        if (body.stats) await fbPut('reelsVault/settings/mediaStats', { n: Number(body.stats.n) || 0, size: Number(body.stats.size) || 0, at: Date.now() });
+        return res.status(200).json({ ok: true });
+      }
+      if (action === 'media-fail') {
+        if (body.full) { await fbPut('reelsVault/settings/mediaFull', true); return res.status(200).json({ ok: true }); }
+        const cur = (await fbGet(`reelsVault/items/${body.id}/mediaFail`)) || { n: 0 };
+        const n = (cur.n || 0) + 1;
+        await fbPut(`reelsVault/items/${body.id}/mediaFail`, { n, reason: String(body.reason || '').slice(0, 200), at: Date.now() });
+        if (body.photo || n >= 6) await fbPut(`reelsVault/items/${body.id}/mediaSkip`, true);
+        return res.status(200).json({ ok: true });
+      }
       if (action === 'fail') {
         const cur = (await fbGet(`reelsVault/items/${body.id}/aiFail`)) || { n: 0 };
         await fbPut(`reelsVault/items/${body.id}/aiFail`, { n: (cur.n || 0) + 1, reason: String(body.reason || '').slice(0, 200), at: Date.now() });
@@ -176,6 +261,14 @@ export default async function handler(req, res) {
       return res.status(200).json(await ask(String(body.question || '').slice(0, 500), settings));
     }
     if (action === 'playlist') return res.status(200).json(await playlist(String(body.cat || '')));
+    if (action === 'assist') {
+      if (!settings.geminiKey) return res.status(200).json({ error: 'nokey' });
+      return res.status(200).json(await assist(body, settings));
+    }
+    if (action === 'ideas') {
+      if (!settings.geminiKey) return res.status(200).json({ error: 'nokey' });
+      return res.status(200).json(await ideas(settings));
+    }
     if (action === 'multicat') {
       if (!settings.geminiKey) return res.status(200).json({ error: 'nokey' });
       return res.status(200).json(await multicat(body.ids, settings));
@@ -192,7 +285,7 @@ export default async function handler(req, res) {
       await fbPatch('reelsVault/settings', { keyOk: okCount ? Date.now() : null, model });
       return res.status(200).json({ ok: okCount > 0, model, keys: keys.length, okCount, states });
     }
-    if (action === 'reset-fail' && body.id) { await fbPatch(`reelsVault/items/${body.id}`, { aiFail: null, aiSkip: null, ai: null }); return res.status(200).json({ ok: true }); }
+    if (action === 'reset-fail' && body.id) { await fbPatch(`reelsVault/items/${body.id}`, { aiFail: null, aiSkip: null, ai: null, mediaFail: null, mediaSkip: null }); return res.status(200).json({ ok: true }); }
     return res.status(400).json({ error: 'action inconnue' });
   } catch (e) {
     const msg = String(e && e.message || e);

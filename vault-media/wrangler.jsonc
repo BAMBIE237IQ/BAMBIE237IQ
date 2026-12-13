@@ -1,0 +1,9 @@
+{
+  // Reels Vault : copies des vidéos, rangées dans Cloudflare R2 (10 Go gratuits)
+  // Publier : node ../../tools/wrangler4/node_modules/wrangler/bin/wrangler.js deploy  (depuis ce dossier)
+  "name": "handy-vault-media",
+  "main": "index.js",
+  "compatibility_date": "2026-10-12",
+  "r2_buckets": [{ "binding": "VIDEOS", "bucket_name": "handy-vault-videos" }]
+  // secret TOKEN = reelsVault/settings/workerToken (le jeton du PC), posé avec « wrangler secret put TOKEN »
+}

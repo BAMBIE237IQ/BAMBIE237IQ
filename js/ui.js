@@ -36,3 +36,15 @@ function setupListeners() {
     });
     document.getElementById('modalOverlay').addEventListener('click',e=>{if(e.target===document.getElementById('modalOverlay'))closeModal();});
 }
+
+// Toucher le titre d'un champ (« Nom du client »…) met le curseur dans le champ, partout dans l'app.
+// Beaucoup de titres n'étaient pas reliés à leur champ : toucher le titre ne faisait rien.
+document.addEventListener('click', e => {
+    const lab = e.target.closest && e.target.closest('label');
+    if (!lab || lab.control || e.target.closest('input, textarea, select, button, a, [contenteditable]')) return;
+    let f = lab.nextElementSibling;
+    while (f && !f.matches('input, textarea, select') && !f.querySelector('input:not([type=hidden]), textarea, select')) f = f.nextElementSibling;
+    if (!f) f = lab.parentElement && lab.parentElement.querySelector('input:not([type=hidden]):not([type=checkbox]):not([type=radio]), textarea, select');
+    if (f && !f.matches('input, textarea, select')) f = f.querySelector('input:not([type=hidden]), textarea, select');
+    if (f && !f.disabled && f.type !== 'checkbox' && f.type !== 'radio') f.focus();
+});
