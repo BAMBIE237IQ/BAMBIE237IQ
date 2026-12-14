@@ -658,3 +658,36 @@ body.blur-amounts .compare-diff strong:hover {
 .sub-remind-hint { display: block; margin-top: 5px; font-size: 11.5px; color: var(--text-secondary); }
 .notif-item.relance .notif-dot { background: #f59e0b; }
 .notif-item.relance .notif-badge { background: rgba(245, 158, 11, .15); color: #f59e0b; }
+
+/* ---------- Profils : nom écrit à la verticale, à sa couleur, sur toute la hauteur du groupe ---------- */
+.sub-table th.th-prof { width: 40px; padding-left: 6px; padding-right: 6px; text-align: center; }
+.sub-table td.profil-cell { width: 40px; padding: 4px 6px; text-align: center; vertical-align: middle; border-left: 4px solid var(--pc, #fca5a5); background: color-mix(in srgb, var(--pc, #fca5a5) 7%, transparent); }
+.sub-table tr:hover td.profil-cell { background: color-mix(in srgb, var(--pc, #fca5a5) 12%, transparent); }
+.sub-pgroup { --pc: #fca5a5; }
+.sub-pgroup td.profil-cell { border-left-color: var(--pc); }
+.pname { display: inline-block; writing-mode: vertical-rl; transform: rotate(180deg); padding: 5px 3px; border-radius: 7px; color: var(--pc); background: color-mix(in srgb, var(--pc) 15%, transparent); font-size: 10.5px; font-weight: 900; letter-spacing: .6px; text-transform: uppercase; line-height: 1; white-space: nowrap; }
+.pname.pc-dark { color: #000; background: #f4f4f5; }
+.sub-pgroup.pc-dark td.profil-cell { border-left-color: #f4f4f5; }
+.sub-table tr.sub-plabel { display: none; }
+
+@media (max-width: 768px) {
+    .sub-table tbody.sub-pgroup { display: grid; grid-template-columns: 30px minmax(0, 1fr); column-gap: 6px; padding: 6px 0; border-bottom: 1px solid var(--border); }
+    .sub-table tbody.sub-pgroup tr { grid-column: 2; }
+    .sub-table tbody.sub-pgroup tr:last-child { border-bottom: none; }
+    .sub-table tbody.sub-pgroup tr.sub-plabel { display: flex; grid-column: 1; align-items: center; justify-content: center; padding: 0; border: none; border-left: 3px solid var(--pc); border-radius: 4px 10px 10px 4px; background: color-mix(in srgb, var(--pc) 8%, transparent); }
+    .sub-table tbody.sub-pgroup.pc-dark tr.sub-plabel { border-left-color: #f4f4f5; }
+    .sub-table tbody.sub-pgroup tr.sub-plabel td { display: block; }
+    .sub-table tbody.sub-pgroup td.c-prof { display: none; }
+    .sub-table tbody.sub-pgroup tr td.c-name, .sub-table tbody.sub-pgroup tr td.c-end { padding-left: 4px; }
+    .sub-table tbody.sub-pgroup .pname { padding: 6px 2px; font-size: 10.5px; letter-spacing: 1px; }
+}
+
+/* ---------- Fenêtre client : toujours entière à l'écran, boutons Enregistrer / Annuler visibles ---------- */
+.sub-modal { max-height: calc(100dvh - 32px); }
+@media (max-width: 768px) {
+    body.sheet-open .mobile-bottom-nav { transform: translateY(120%); opacity: 0; pointer-events: none; }
+    .mobile-bottom-nav { transition: transform .25s ease, opacity .2s ease; }
+    .modal-overlay { padding: 12px 10px calc(12px + env(safe-area-inset-bottom, 0px)); }
+    .modal.sub-modal { width: 100% !important; min-width: 0; max-width: 480px; max-height: calc(100dvh - 24px - env(safe-area-inset-bottom, 0px)); padding: 18px 16px; }
+    .sub-modal > .modal-actions { position: sticky; bottom: -18px; margin: 20px -16px -18px !important; padding: 10px 16px calc(14px + env(safe-area-inset-bottom, 0px)); background: var(--bg-card); border-top: 1px solid var(--border); z-index: 2; }
+}

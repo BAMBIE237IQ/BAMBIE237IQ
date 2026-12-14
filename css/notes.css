@@ -190,3 +190,13 @@
     .nb-toolbar .nb-mic { order: -1; margin-left: 0; margin-right: 4px; }
     #notesView .nb-header .btn-primary { padding: 0 14px; }
 }
+
+/* Les cartes gardent leur taille : c'est la liste qui défile (avant, elles s'écrasaient quand il y avait beaucoup de notes) */
+.nb-list > * { flex-shrink: 0; }
+/* Barre d'outils : tous les boutons sur une seule ligne sur PC */
+@media (min-width: 769px) {
+    .nb-toolbar { gap: 0; padding: 6px; justify-content: space-between; }
+    .nb-toolbar button { flex: 0 1 38px; min-width: 27px; height: 36px; font-size: 17px; }
+    .nb-tb-sep { margin: 0 2px; }
+    .nb-toolbar .nb-mic { flex: 0 0 auto; padding: 0 9px; margin-left: 2px; }
+}

@@ -219,7 +219,7 @@ function renderSubscriptions() {
                 <table class="sub-table">
                     <thead>
                         <tr>
-                            ${conf.hasProfiles ? '<th>Profil</th>' : ''}
+                            ${conf.hasProfiles ? '<th class="th-prof" title="Profil">Pr.</th>' : ''}
                             <th>Noms</th>
                             <th>Statut</th>
                             <th class="th-dur">Durée</th>
@@ -333,9 +333,9 @@ function getSubClientsRowsHtml(service, acc, profile) {
         if (c.duration && c.duration.toLowerCase().includes('life')) { badgeClass = 'active'; badgeText = 'A Vie'; }
 
         let profCell = '';
-        if (profile) {
-            const pc = SUB_PROFILES.includes(profile) ? 'profil-' + profile.toLowerCase() : 'profil-custom';
-            profCell = `<td class="profil-cell c-prof ${pc}">${profile === '__none__' ? '—' : escHtml(profile)}</td>`;
+        if (profile && c === clients[0]) {
+            // le nom du profil, écrit à la verticale, occupe la hauteur de tous ses clients
+            profCell = `<td class="profil-cell c-prof" rowspan="${clients.length}">${subProfileLabel(profile)}</td>`;
         }
 
         html += `<tr onclick="openSubModal('${c.id}')">
@@ -351,7 +351,30 @@ function getSubClientsRowsHtml(service, acc, profile) {
             <td class="sub-act c-act"><button class="sub-suspend" onclick="event.stopPropagation(); suspendSub('${c.id}')" title="Suspendre : fin d’abonnement, ne renouvelle pas" aria-label="Suspendre ${escAttr(c.name)}"><span class="material-icons-outlined">pause_circle</span></button></td>
         </tr>`;
     }
+    if (profile) {
+        const col = subProfileColor(profile);
+        // sur téléphone, le nom vertical est une colonne à gauche du groupe
+        html = `</tbody><tbody class="sub-pgroup${col.dark ? ' pc-dark' : ''}" style="--pc:${col.c}"><tr class="sub-plabel" style="grid-row:1 / span ${clients.length}" aria-hidden="true"><td>${subProfileLabel(profile)}</td></tr>` + html;
+    }
     return html;
+}
+
+// Couleur d'un profil d'après son nom (français ou anglais) : « Rouge », « RED », « Orange 🍊 », « VIP »…
+const SUB_COLOR_WORDS = [
+    [['rouge', 'red'], '#ef4444'], [['violet', 'purple', 'mauve', 'lilas'], '#a855f7'], [['jaune', 'yellow'], '#facc15'],
+    [['vert', 'verte', 'green'], '#22c55e'], [['bleu', 'bleue', 'blue'], '#3b82f6'], [['rose', 'pink'], '#ec4899'],
+    [['orange'], '#f97316'], [['blanc', 'blanche', 'white'], '#f8fafc'], [['noir', 'noire', 'black'], '#000000', true],
+    [['gris', 'grise', 'grey', 'gray'], '#9ca3af'], [['marron', 'brown'], '#b45309'], [['turquoise', 'cyan'], '#06b6d4'],
+    [['vip', 'or', 'gold', 'dore'], '#f5b544'], [['argent', 'silver'], '#cbd5e1']
+];
+function subProfileColor(profile) {
+    const words = String(profile || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(/[^a-z]+/).filter(Boolean);
+    for (const [names, c, dark] of SUB_COLOR_WORDS) if (names.some(n => words.includes(n))) return { c, dark: !!dark };
+    return profile === '__none__' ? { c: '#6b7280' } : { c: '#fca5a5' };
+}
+function subProfileLabel(profile) {
+    const col = subProfileColor(profile);
+    return `<span class="pname${col.dark ? ' pc-dark' : ''}" style="--pc:${col.c}">${profile === '__none__' ? '—' : escHtml(profile)}</span>`;
 }
 
 function updateSubModalFields() {
