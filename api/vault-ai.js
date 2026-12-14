@@ -6,6 +6,7 @@
 //   testkey  : vérifie la clé Gemini
 //   queue / fail : réservés au programme du PC (handy_worker.py), qui télécharge les vidéos
 // Accès : ton compte Google (jeton Firebase de l'app) ou le jeton du PC (reelsVault/settings/workerToken).
+import { platformOf, cleanUrl } from './_vault.js';
 import { fbGet, fbPut, fbPatch, gemini, geminiKeyList, analysisPrompt, applyAnalysis, vaultNorm, vaultPickCat, vaultEmoji, vaultFiche, FB_URL } from './_vault.js';
 
 const APP_URL = 'https://bambie-237-iq.vercel.app';
@@ -168,6 +169,34 @@ Réponds en JSON : {"groups":[{"name":"","summary":"","ids":[]}]}`;
   return { groups };
 }
 
+// ---------- Import depuis tes comptes (Instagram enregistrés, YouTube j'aime / à regarder plus tard, listes) ----------
+function urlKey(url) {
+  const yt = String(url).match(/(?:youtu\.be\/|[?&]v=|\/shorts\/|\/embed\/|\/live\/)([\w-]{11})/);
+  if (yt) return 'yt:' + yt[1];
+  const tt = String(url).match(/\/video\/(\d{8,})/); if (tt) return 'tt:' + tt[1];
+  const ig = String(url).match(/instagram\.com\/(?:[\w.]+\/)?(?:p|reels?|tv)\/([\w-]+)/); if (ig) return 'ig:' + ig[1];
+  try { const u = new URL(url); return (u.hostname.replace(/^www\.|^m\./, '') + u.pathname.replace(/\/+$/, '')).toLowerCase(); } catch (e) { return String(url).toLowerCase(); }
+}
+async function importLinks(links, via) {
+  const items = (await fbGet('reelsVault/items')) || {};
+  const have = new Set(Object.values(items).filter(it => it && it.url).map(it => urlKey(it.url)));
+  const upd = {}; let added = 0; const t0 = Date.now();
+  for (const raw of (links || []).slice(0, 500)) {
+    const url = cleanUrl(String(raw.url || raw || '').trim());
+    if (!/^https?:\/\//.test(url)) continue;
+    const k = urlKey(url); if (have.has(k)) continue;
+    have.add(k);
+    const id = 'v' + (t0 - added).toString(36) + Math.random().toString(36).slice(2, 6);
+    const yt = url.match(/(?:[?&]v=|\/shorts\/)([\w-]{11})/);
+    upd[id] = { url, platform: platformOf(url), title: String(raw.title || '').slice(0, 200), author: String(raw.author || '').slice(0, 80),
+      thumb: yt ? `https://i.ytimg.com/vi/${yt[1]}/hqdefault.jpg` : '', caption: '', cat: 'a-trier', catBy: 'none', note: '', seen: false, fav: false,
+      createdAt: Number(raw.at) || (t0 - added), via: String(via || 'compte').slice(0, 30) };
+    added++;
+  }
+  if (added) await fbPatch('reelsVault/items', upd);
+  return { added, skipped: (links || []).length - added };
+}
+
 async function playlist(cat) {
   const items = (await fbGet('reelsVault/items')) || {};
   const cats = (await fbGet('reelsVault/cats')) || {};
@@ -215,6 +244,18 @@ export default async function handler(req, res) {
         await fbPut('reelsVault/settings/pcStatus', { state: todo.length ? 'work' : 'idle', left: todo.length, at: Date.now() });
         return res.status(200).json({ items: todo.slice(0, 1) });   // une vidéo à la fois : 3 par minute max
       }
+      // Comptes à relire (toutes les 6 h, ou tout de suite si tu as appuyé sur « Relire maintenant »)
+      if (action === 'accounts') {
+        const acc = settings.accounts || {};
+        const any = Object.values(acc).some(a => a && a.on);
+        const last = (settings.accountsStatus || {}).at || 0, asked = (settings.accountsRequest || {}).at || 0;
+        return res.status(200).json({ accounts: acc, due: any && (asked > last || Date.now() - last > 6 * 3600e3), first: !last });
+      }
+      if (action === 'accounts-status') {
+        await fbPut('reelsVault/settings/accountsStatus', { ...(body.status || {}), at: Date.now() });
+        return res.status(200).json({ ok: true });
+      }
+      if (action === 'import-links') return res.status(200).json(await importLinks(body.links, body.via));
       // Copies des vidéos (Cloudflare R2) : le PC demande la suivante à sauvegarder
       if (action === 'archive-queue') {
         if (settings.mediaFull) return res.status(200).json({ items: [], full: true });

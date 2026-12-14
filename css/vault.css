@@ -448,3 +448,32 @@ textarea#vaultKeyInput { height: auto; min-height: 44px; padding: 10px 14px; lin
     .vasst { height: 100%; border-radius: 0; border: 0; }
     .vasst-hide-sm { display: none; }
 }
+
+/* Synchro, ajoutées récemment, pertinence */
+.vault-sync { border: 0; background: none; font: inherit; font-size: inherit; padding: 0; color: var(--text-secondary); cursor: pointer; }
+.vault-sync.ok { color: #3ddc84; }
+.vault-sync.warn { color: #f5b544; font-weight: 700; }
+.vault-recent { margin-bottom: 14px; padding: 12px; border-radius: 18px; border: 1px solid rgba(61, 220, 132, .3); background: rgba(61, 220, 132, .04); }
+.vault-group-hint.ok { color: #3ddc84; }
+.vault-match { display: flex; align-items: center; gap: 6px; margin-top: 4px; font-size: 11px; font-weight: 700; color: #3ddc84; }
+.vault-match i { flex: 1; max-width: 70px; height: 4px; border-radius: 4px; background: linear-gradient(90deg, #3ddc84 var(--m), var(--bg-elevated, #333) var(--m)); }
+
+/* Mes comptes */
+.vacc { height: auto; max-height: min(900px, 100%); }
+.vacc-body { gap: 10px; }
+.vacc-step, .vacc-card { padding: 12px 14px; border-radius: 14px; border: 1px solid var(--border); background: var(--bg-elevated, #1f1f22); display: flex; flex-direction: column; gap: 8px; }
+.vacc-step p, .vacc-step ol { margin: 0; line-height: 1.5; font-size: 13.5px; color: var(--text-secondary); }
+.vacc-step ol { padding-left: 20px; }
+.vacc-step b { color: var(--text-primary); }
+.vacc-toggle { display: block; line-height: 1.5; cursor: pointer; }
+.vacc-toggle input { vertical-align: -3px; margin-right: 6px; }
+.vacc-toggle input, .vacc-row input { width: 18px; height: 18px; accent-color: #3ddc84; }
+.vacc-row { display: flex; flex-wrap: wrap; gap: 14px; font-size: 13.5px; }
+.vacc-row label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.vacc-card .qa-input { width: 100%; }
+.vacc-hint { margin: 0; font-size: 12.5px; color: var(--text-secondary); }
+.vacc-res { margin: 0; font-size: 13px; color: #3ddc84; }
+.vacc-res.err { color: #f5b544; }
+.vacc-pc { font-weight: 700; }
+.vacc-go { align-self: flex-start; }
+.vacc-file .btn { align-self: flex-start; cursor: pointer; }
