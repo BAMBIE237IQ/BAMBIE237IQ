@@ -3,6 +3,7 @@
 // Plutôt que de réécrire chaque gabarit, on convertit à la volée vers Phosphor bicolore,
 // y compris les icônes ajoutées ou modifiées plus tard (MutationObserver).
 const MI_TO_PH = {
+    movie_filter: 'film-slate', image: 'image', library_music: 'music-notes', mic: 'microphone', upload: 'upload-simple', brush: 'paint-brush', play_arrow: 'play', pause: 'pause', stop: 'stop', stop_circle: 'stop-circle', info: 'info', replay: 'rewind', forward: 'fast-forward', collections: 'images', music_note: 'music-note', subtitles: 'subtitles', sentiment_satisfied: 'smiley', add_photo_alternate: 'image-square', format_paint: 'paint-roller', record_voice_over: 'user-sound', hourglass_top: 'hourglass-high',
     home: 'house', view_week: 'list-checks', calendar_month: 'calendar-check', donut_large: 'chart-pie-slice',
     subscriptions: 'repeat', account_balance_wallet: 'wallet', query_stats: 'chart-line-up',
     format_list_bulleted: 'notebook', fitness_center: 'heartbeat', task_alt: 'check-circle', menu: 'dots-three-outline',

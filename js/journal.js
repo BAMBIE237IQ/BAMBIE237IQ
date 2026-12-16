@@ -162,4 +162,5 @@ renderJournal();
     else if (S.currentView==='vault') renderVault();
     else if (S.currentView==='factures' && typeof renderFactures === 'function') renderFactures();
     else if (S.currentView==='hub' && typeof renderHubIA === 'function') renderHubIA();
+    else if (S.currentView==='studio' && typeof renderStudio === 'function') renderStudio();
 }

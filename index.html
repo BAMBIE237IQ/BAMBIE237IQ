@@ -30,6 +30,7 @@
     <link rel="stylesheet" href="css/anim.css">
     <link rel="stylesheet" href="css/vault.css">
     <link rel="stylesheet" href="css/factures.css">
+    <link rel="stylesheet" href="css/studio.css">
     <link rel="stylesheet" href="css/notes.css">
     <link rel="stylesheet" href="css/sub-settings.css">
     <link rel="stylesheet" href="css/subs-pc.css">
@@ -101,6 +102,10 @@
             <button class="nav-tab" data-view="factures" onclick="switchView('factures')">
                 <span class="material-icons-outlined">bolt</span>
                 Factures
+            </button>
+            <button class="nav-tab" data-view="studio" onclick="switchView('studio')">
+                <span class="material-icons-outlined">movie_filter</span>
+                Studio
             </button>
             <button class="nav-tab" data-view="hub" onclick="switchView('hub')">
                 <span class="material-icons-outlined">smart_toy</span>
@@ -498,6 +503,8 @@
     </div>
 
     <!-- ===== FACTURES D'ÉLECTRICITÉ (Word + photos des compteurs + Gemini) ===== -->
+    <div id="studioView" class="view"></div>
+
     <div id="facturesView" class="view">
         <div class="section-header">
             <div>
@@ -846,6 +853,7 @@
     <script src="js/vault-accounts.js"></script>
     <script src="js/factures-docx.js"></script>
     <script src="js/factures.js"></script>
+    <script src="js/studio.js"></script>
     <script src="js/nav-order.js"></script>
     <script src="js/hub-ia.js"></script>
     <script src="hub/assets/js/dictation.js"></script>
@@ -1005,6 +1013,7 @@
                 <button onclick="closeMoreMenu();switchView('fitness')" data-view="fitness"><span class="material-icons-outlined">fitness_center</span>Santé</button>
                 <button onclick="closeMoreMenu();switchView('vault')" data-view="vault"><span class="material-icons-outlined">video_library</span>Reels Vault</button>
                 <button onclick="closeMoreMenu();switchView('factures')" data-view="factures"><span class="material-icons-outlined">bolt</span>Factures</button>
+                <button onclick="closeMoreMenu();switchView('studio')" data-view="studio"><span class="material-icons-outlined">movie_filter</span>Studio</button>
                 <button onclick="closeMoreMenu();switchView('hub')" data-view="hub"><span class="material-icons-outlined">smart_toy</span>Hub IA</button>
                 <button class="more-app more-notes" onclick="closeMoreMenu();switchView('notes')" data-view="notes"><span class="material-icons-outlined">sticky_note_2</span>Notes<small>Carnets, listes, idées, dictée</small></button>
                 <a class="more-app" data-view="fluent" href="/fluent/"><span class="material-icons-outlined">translate</span>Fluent90<small>Mon appli d'anglais</small><span class="material-icons-outlined more-app-go">open_in_new</span></a>
