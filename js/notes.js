@@ -335,6 +335,7 @@ function renderEditor() {
                 <textarea class="nb-title" id="nbTitle" rows="1" placeholder="Titre" aria-label="Titre de la note"></textarea>
                 <div class="nb-meta" id="nbMeta"></div>
                 <div class="nb-body" id="nbBody" contenteditable="true" spellcheck="true" data-placeholder="Écris ici…  Astuce : tape « - » puis espace pour une liste, « [] » pour une case à cocher, « # » pour un titre." aria-label="Contenu de la note"></div>
+                <button type="button" class="nb-addimg" onclick="nbAddImagesEnd()"><i class="ph-duotone ph-images"></i> Ajouter des images <small>ou glisse-les ici · Ctrl V</small></button>
                 <div class="nb-tags-ed" id="nbTagsEd"></div>
             </div>
         </div>
@@ -368,6 +369,10 @@ function renderEditor() {
     body.addEventListener('beforeinput', nbOnBeforeInput);
     body.addEventListener('click', nbOnClick);
     body.addEventListener('paste', nbOnPaste);
+    const scroll = document.getElementById('nbEdScroll');
+    scroll.addEventListener('dragover', e => { if ([...(e.dataTransfer?.types || [])].includes('Files')) { e.preventDefault(); scroll.classList.add('nb-drop'); } });
+    scroll.addEventListener('dragleave', e => { if (!scroll.contains(e.relatedTarget)) scroll.classList.remove('nb-drop'); });
+    scroll.addEventListener('drop', nbOnDrop);
     body.addEventListener('blur', nbSaveRange);
     document.addEventListener('selectionchange', nbTrackSel);
     // mousedown : les boutons ne volent pas la sélection du texte
@@ -549,6 +554,7 @@ function nbOnKey(e) {
     else if (e.key === 'Tab') { e.preventDefault(); document.execCommand(e.shiftKey ? 'outdent' : 'indent'); }
 }
 function nbOnClick(e) {
+    if (e.target && e.target.nodeName === 'IMG') { nbViewImage(e.target); return; }
     const li = e.target.closest && e.target.closest('li.nb-task');
     const n = NB.notes[nbOpenId];
     if (li && n && !n.trashed) {
@@ -561,9 +567,9 @@ function nbOnClick(e) {
 // Coller : texte simple (pas de styles d'autres sites), mais les images sont gardées
 function nbOnPaste(e) {
     const cd = e.clipboardData; if (!cd) return;
-    const img = [...(cd.items || [])].find(i => i.type.startsWith('image/'));
+    const imgs = [...(cd.items || [])].filter(i => i.type.startsWith('image/')).map(i => i.getAsFile()).filter(Boolean);
     e.preventDefault();
-    if (img) { nbSaveRange(); nbInsertImageFile(img.getAsFile()); return; }
+    if (imgs.length) { nbSaveRange(); nbInsertImages(imgs); return; }
     const text = cd.getData('text/plain');
     if (text) document.execCommand('insertText', false, text);
 }
@@ -571,11 +577,37 @@ function nbOnPaste(e) {
 // ---------- images ----------
 function nbPickImage() {
     let inp = document.getElementById('nbImgInput');
-    if (!inp) { inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*'; inp.id = 'nbImgInput'; inp.hidden = true; document.body.appendChild(inp); inp.addEventListener('change', () => { if (inp.files[0]) nbInsertImageFile(inp.files[0]); inp.value = ''; }); }
+    if (!inp) { inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*'; inp.multiple = true; inp.id = 'nbImgInput'; inp.hidden = true; document.body.appendChild(inp); inp.addEventListener('change', () => { const f = [...inp.files]; inp.value = ''; nbInsertImages(f); }); }
     inp.click();
 }
-function nbInsertImageFile(file) {
-    if (!file) return;
+// Bouton « Ajouter des images » sous la note : les images vont à la fin
+function nbAddImagesEnd() {
+    if (!nbOpenId) return;
+    const b = document.getElementById('nbBody'); b.focus(); nbCaretEnd(b); nbSaveRange(); nbPickImage();
+}
+// Glisser-déposer des images (depuis l'ordinateur) : elles vont là où on les lâche
+function nbOnDrop(e) {
+    const scroll = document.getElementById('nbEdScroll'); scroll.classList.remove('nb-drop');
+    const files = [...(e.dataTransfer?.files || [])].filter(f => f.type.startsWith('image/'));
+    if (!files.length) return;
+    e.preventDefault();
+    if (!nbOpenId) return;
+    const b = document.getElementById('nbBody'); b.focus();
+    const r = document.caretRangeFromPoint ? document.caretRangeFromPoint(e.clientX, e.clientY) : null;
+    if (r && b.contains(r.startContainer)) { const s = window.getSelection(); s.removeAllRanges(); s.addRange(r); } else nbCaretEnd(b);
+    nbSaveRange(); nbInsertImages(files);
+}
+// Plusieurs images d'un coup, l'une après l'autre, dans l'ordre
+async function nbInsertImages(files) {
+    files = [...(files || [])].filter(f => f && (f.type || '').startsWith('image/')).slice(0, 20);
+    if (!files.length) { toast('Choisis des images (photo, capture…)'); return; }
+    let ok = 0;
+    for (const f of files) { if (await nbInsertImageFile(f, true)) ok++; }
+    if (ok) toast(ok > 1 ? `${ok} images ajoutées ✓` : 'Image ajoutée ✓');
+}
+function nbInsertImageFile(file, quiet) {
+    if (!file) return Promise.resolve(false);
+    return new Promise(done => {
     const url = URL.createObjectURL(file), im = new Image();
     im.onload = () => {
         // Réduite (1200 px max, JPEG) pour garder la synchro rapide
@@ -587,10 +619,31 @@ function nbInsertImageFile(file) {
         URL.revokeObjectURL(url);
         nbRestoreRange();
         document.execCommand('insertHTML', false, `<img src="${data}" alt=""><div><br></div>`);
-        nbScheduleSave(); toast('Image ajoutée ✓');
+        nbSaveRange(); nbScheduleSave(); if (!quiet) toast('Image ajoutée ✓');
+        done(true);
     };
-    im.onerror = () => { URL.revokeObjectURL(url); toast('Cette image ne peut pas être lue'); };
+    im.onerror = () => { URL.revokeObjectURL(url); toast(`« ${file.name || 'image'} » ne peut pas être lue`); done(false); };
     im.src = url;
+    });
+}
+// Voir une image en grand : télécharger ou la retirer de la note
+function nbViewImage(img) {
+    let ov = document.getElementById('nbImgView');
+    if (!ov) {
+        ov = document.createElement('div'); ov.id = 'nbImgView'; ov.className = 'nb-imgview';
+        ov.innerHTML = `<img alt=""><div class="nb-imgview-bar"><a class="nb-btn" download="image.jpg"><i class="ph-duotone ph-download-simple"></i> Télécharger</a><button class="nb-btn danger" data-a="del"><i class="ph-duotone ph-trash"></i> Retirer de la note</button><button class="nb-btn" data-a="close"><i class="ph-duotone ph-x"></i> Fermer</button></div>`;
+        ov.addEventListener('click', e => {
+            const a = e.target.closest('[data-a]');
+            if (a && a.dataset.a === 'del' && ov._img) { ov._img.remove(); nbScheduleSave(); toast('Image retirée'); }
+            if (a || e.target === ov) ov.classList.remove('active');
+        });
+        document.addEventListener('keydown', e => { if (e.key === 'Escape' && ov.classList.contains('active')) { e.stopImmediatePropagation(); ov.classList.remove('active'); } }, true);
+        document.body.appendChild(ov);
+    }
+    ov._img = img;
+    ov.querySelector('img').src = img.src;
+    ov.querySelector('a').href = img.src;
+    ov.classList.add('active');
 }
 
 // ---------- dictée à la voix ----------
