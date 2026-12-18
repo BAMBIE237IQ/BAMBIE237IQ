@@ -36,7 +36,10 @@
         "$uid": {
           ".read": "auth != null && auth.uid === $uid",
           ".write": "auth != null && (root.child('saas/admins').child(auth.uid).exists() || (auth.uid === $uid && ((!data.exists() && newData.child('status').val() === 'trial' && newData.child('paidUntil').val() <= now + (root.child('saas/config/trialDays').exists() ? root.child('saas/config/trialDays').val() : 21) * 86400000 + 86400000) || (data.exists() && newData.child('status').val() === data.child('status').val() && newData.child('paidUntil').val() === data.child('paidUntil').val() && newData.child('adminNote').val() === data.child('adminNote').val() && newData.child('nickname').val() === data.child('nickname').val() && newData.child('lifetime').val() === data.child('lifetime').val()))))"
-        }
+        },
+        ".indexOn": [
+          "email"
+        ]
       },
       "data": {
         ".read": "auth != null && root.child('saas/admins').child(auth.uid).exists()",
