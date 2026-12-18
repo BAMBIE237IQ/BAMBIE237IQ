@@ -44,8 +44,8 @@
       "data": {
         ".read": "auth != null && root.child('saas/admins').child(auth.uid).exists()",
         "$uid": {
-          ".read": "auth != null && auth.uid === $uid && root.child('saas/sellers').child($uid).child('status').val() !== 'suspended' && root.child('saas/sellers').child($uid).child('paidUntil').val() > now",
-          ".write": "auth != null && ((auth.uid === $uid && root.child('saas/sellers').child($uid).child('status').val() !== 'suspended' && root.child('saas/sellers').child($uid).child('paidUntil').val() > now) || (!newData.exists() && root.child('saas/admins').child(auth.uid).exists()))"
+          ".read": "auth != null && (auth.token.support !== true || auth.token.supportUntil > now) && auth.uid === $uid && root.child('saas/sellers').child($uid).child('status').val() !== 'suspended' && root.child('saas/sellers').child($uid).child('paidUntil').val() > now",
+          ".write": "auth != null && (auth.token.support !== true || auth.token.supportUntil > now) && ((auth.uid === $uid && root.child('saas/sellers').child($uid).child('status').val() !== 'suspended' && root.child('saas/sellers').child($uid).child('paidUntil').val() > now) || (!newData.exists() && root.child('saas/admins').child(auth.uid).exists()))"
         }
       },
       "devices": {
