@@ -79,6 +79,11 @@
         "$uid": {
           ".write": "auth != null && (auth.uid === $uid || root.child('saas/admins').child(auth.uid).exists())"
         }
+      },
+      "codeLog": {
+        "$uid": {
+          ".read": "auth != null && auth.uid === $uid"
+        }
       }
     },
     "flux": {
