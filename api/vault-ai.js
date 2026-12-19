@@ -210,6 +210,21 @@ async function playlist(cat) {
   return { url: `${APP_URL}/api/vault-playlist?id=${pid}`, count: list.length };
 }
 
+// Remet en file toutes les vidéos tombées en échec pour une raison passagère (téléchargement bloqué, lenteur, 504)
+async function retryAll(all) {
+  const items = (await fbGet('reelsVault/items')) || {};
+  const upd = {}; let n = 0;
+  for (const [id, it] of Object.entries(items)) {
+    if (!it || !it.url || (it.ai && it.ai.level === 'full')) continue;
+    const f = it.aiFail || {};
+    if (!(it.aiSkip || f.n || f.transient)) continue;
+    if (!all && !/impossible à télécharger|504|Gateway|timeout|trop lent|DRM|Sign in|bot|429|503|quota/i.test(String(f.reason || ''))) continue;
+    upd[`${id}/aiFail`] = null; upd[`${id}/aiSkip`] = null; upd[`${id}/mediaFail`] = null; upd[`${id}/mediaSkip`] = null; n++;
+  }
+  if (n) await fbPatch('reelsVault/items', upd);
+  return { ok: true, requeued: n };
+}
+
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'POST seulement' });
   const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
@@ -279,6 +294,7 @@ export default async function handler(req, res) {
         if (body.photo || n >= 6) await fbPut(`reelsVault/items/${body.id}/mediaSkip`, true);
         return res.status(200).json({ ok: true });
       }
+      if (action === 'retry-all') return res.status(200).json(await retryAll(!!body.all));
       if (action === 'fail') {
         const cur = (await fbGet(`reelsVault/items/${body.id}/aiFail`)) || { n: 0 };
         if (body.transient) {
@@ -331,20 +347,7 @@ export default async function handler(req, res) {
       await fbPatch('reelsVault/settings', { keyOk: okCount ? Date.now() : null, model });
       return res.status(200).json({ ok: okCount > 0, model, keys: keys.length, okCount, states });
     }
-    if (action === 'retry-all') {
-      // Remet en file toutes les vidéos tombées en échec pour une raison passagère (téléchargement bloqué, lenteur, 504)
-      const items = (await fbGet('reelsVault/items')) || {};
-      const upd = {}; let n = 0;
-      for (const [id, it] of Object.entries(items)) {
-        if (!it || !it.url || (it.ai && it.ai.level === 'full')) continue;
-        const f = it.aiFail || {};
-        if (!(it.aiSkip || f.n || f.transient)) continue;
-        if (!body.all && !/impossible à télécharger|504|Gateway|timeout|trop lent|DRM|Sign in|bot|429|503|quota/i.test(String(f.reason || ''))) continue;
-        upd[`${id}/aiFail`] = null; upd[`${id}/aiSkip`] = null; upd[`${id}/mediaFail`] = null; upd[`${id}/mediaSkip`] = null; n++;
-      }
-      if (n) await fbPatch('reelsVault/items', upd);
-      return res.status(200).json({ ok: true, requeued: n });
-    }
+    if (action === 'retry-all') return res.status(200).json(await retryAll(!!body.all));
     if (action === 'reset-fail' && body.id) { await fbPatch(`reelsVault/items/${body.id}`, { aiFail: null, aiSkip: null, ai: null, mediaFail: null, mediaSkip: null }); return res.status(200).json({ ok: true }); }
     return res.status(400).json({ error: 'action inconnue' });
   } catch (e) {
