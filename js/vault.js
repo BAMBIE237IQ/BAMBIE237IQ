@@ -785,6 +785,7 @@ function vaultFiltered() {
     else if (vaultFilter === 'ai') list = list.filter(it => it.catBy === 'ai');
     else if (vaultFilter === 'todo') list = list.filter(it => it.todo);
     else if (vaultFilter === 'fail') list = list.filter(vaultIsProblem);
+    else if (vaultFilter === 'recent') list = list.slice().sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
     else if (vaultFilter.startsWith('cat:')) { const s = vaultFilter.slice(4); list = list.filter(it => vaultInCat(it, s)); }
     if (vaultQuery) {
         // Recherche « intelligente » sans internet : chaque vidéo reçoit une note de ressemblance
@@ -794,6 +795,7 @@ function vaultFiltered() {
         return scored.map(x => x.it);
     }
     vaultScores = null;
+    if (vaultFilter === 'recent') return list;   // toujours du plus récent au plus ancien
     const by = {
         new: (a, b) => (b.createdAt || 0) - (a.createdAt || 0),
         old: (a, b) => (a.createdAt || 0) - (b.createdAt || 0),
@@ -918,7 +920,7 @@ function renderVault() {
     const chip = (f, label, n, extra = '') => `<button class="vault-chip${vaultFilter === f ? ' on' : ''}${extra}" onclick="setVaultFilter('${escAttr(f)}')">${label}<span>${n}</span></button>`;
     const active = vaultFilter.startsWith('cat:') ? vaultFilter.slice(4) : null;
     document.getElementById('vaultChips').innerHTML =
-        chip('all', 'Tout', all.length) + chip('unseen', '<span class="material-icons-outlined">visibility_off</span>À voir', unseen) + chip('fav', '<span class="material-icons-outlined">star</span>Favoris', favs)
+        chip('all', 'Tout', all.length) + chip('recent', '🕘 Récentes', all.length) + chip('unseen', '<span class="material-icons-outlined">visibility_off</span>À voir', unseen) + chip('fav', '<span class="material-icons-outlined">star</span>Favoris', favs)
         + chip('ideas', '💡 Idées', ((VAULT.ideas || {}).groups || []).length) + (todos ? chip('todo', '✅ À essayer', todos) : '')
         + (byAi ? chip('ai', '🤖 Rangées par l’IA', byAi) : '') + (probs ? chip('fail', '⚠️ Problèmes', probs, ' warn') : '')
         + '<span class="vault-chip-sep"></span>'
@@ -994,10 +996,11 @@ function renderVaultGrid(fresh) {
     }
     const catSlug = vaultFilter.startsWith('cat:') ? vaultFilter.slice(4) : null;
     const label = catSlug ? `<span class="vault-group-emoji">${vaultCatEmoji(catSlug)}</span><b>${escHtml(vaultCatName(catSlug))}</b>`
-        : `<b>${vaultQuery ? 'Les plus proches de ta recherche' : vaultFilter === 'fav' ? 'Favoris' : vaultFilter === 'unseen' ? 'À voir' : vaultFilter === 'todo' ? '✅ À essayer' : vaultFilter === 'ai' ? '🤖 Rangées par l’IA' : vaultFilter === 'fail' ? '⚠️ Vidéos à problème' : 'Toutes les vidéos'}</b>`;
+        : `<b>${vaultQuery ? 'Les plus proches de ta recherche' : vaultFilter === 'fav' ? 'Favoris' : vaultFilter === 'unseen' ? 'À voir' : vaultFilter === 'todo' ? '✅ À essayer' : vaultFilter === 'ai' ? '🤖 Rangées par l’IA' : vaultFilter === 'fail' ? '⚠️ Vidéos à problème' : vaultFilter === 'recent' ? '🕘 Ajoutées récemment · du plus récent au plus ancien' : 'Toutes les vidéos'}</b>`;
     const bar = vaultFilter !== 'all' || vaultQuery ? `<div class="vault-cathead">
         ${vaultFilter !== 'all' ? `<button class="btn" onclick="vaultBack()" title="Retour (Échap)"><span class="material-icons-outlined">arrow_back</span> Retour</button>` : ''}
         <span class="vault-cathead-name">${label}<small>${list.length}</small></span>
+        ${vaultFilter === 'recent' || vaultFilter === 'todo' ? `<button class="btn" onclick="vaultCopyList()"><span class="material-icons-outlined">content_copy</span> Copier le résumé</button>` : ''}${vaultFilter === 'fail' ? `<button class="btn" onclick="vaultRetryAll()"><span class="material-icons-outlined">replay</span> Réessayer les échecs passagers</button>` : ''}
         ${catSlug ? `<button class="btn" onclick="vaultAsstCategory('${escAttr(catSlug)}')"><span class="material-icons-outlined">psychology</span> Résumé</button><button class="btn" onclick="openVaultCat('${escAttr(catSlug)}')"><span class="material-icons-outlined">edit</span> Modifier</button>` : ''}
     </div>` : '';
     const intro = vaultFilter === 'fail' ? '<p class="vault-listintro">Ton PC n’a pas pu télécharger ces vidéos (privées, supprimées, ou qui demandent une connexion). Elles sont rangées d’après leur titre et leur description. Ouvre-en une puis touche ↻ pour réessayer.</p>'

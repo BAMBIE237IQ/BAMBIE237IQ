@@ -48,10 +48,46 @@ function vaultFicheHtml(it, id) {
         ${(f.steps || []).length ? `<div class="vs-sublabel">Étapes</div><ol class="vs-steps">${f.steps.map(s => `<li>${escHtml(s)}</li>`).join('')}</ol>` : ''}
         ${(f.tools || []).length ? `<div class="vs-sublabel">Outils et liens cités</div><div class="vs-kw">${f.tools.map(t => /^https?:\/\//.test(t) ? `<a href="${escAttr(t)}" target="_blank" rel="noopener">${escHtml(t)}</a>` : `<button data-kw="${escAttr(t)}" onclick="vaultSearchFor(this.dataset.kw)">${escHtml(t)}</button>`).join('')}</div>` : ''}
         <div class="vs-fiche-row">
+            <button class="btn" onclick="vaultCopyFiche('${id}')"><span class="material-icons-outlined">content_copy</span> Copier le résumé</button>
             <label class="vs-todo"><input type="checkbox" ${it.todo ? 'checked' : ''} onchange="vaultToggleTodo('${id}', this.checked)"> ✅ À essayer</label>
             ${has ? '' : '<small class="vs-ai-muted">Fiche pas encore complétée : bouton « 🧩 Compléter les fiches » dans Analyse IA.</small>'}
         </div>
     </div>`;
+}
+// ---------- Résumé texte à copier (idée, étapes à implémenter, outils) ----------
+function vaultFicheText(it) {
+    const ai = it.ai || {}, f = it.fiche || {};
+    const L = [`# ${vaultTitle(it)}`];
+    L.push(`Source : ${it.url || ''}${it.author ? ' (@' + it.author + ')' : ''}`);
+    const cats = typeof vaultItemCats === 'function' ? vaultItemCats(it).map(vaultCatName).join(', ') : '';
+    if (cats) L.push(`Catégories : ${cats}`);
+    if (it.createdAt) L.push(`Ajoutée le : ${new Date(it.createdAt).toLocaleDateString('fr-FR')}`);
+    if (ai.summary) L.push('', 'Résumé :', ai.summary);
+    if (f.idea) L.push('', `Idée à retenir : ${f.idea}`);
+    if ((f.steps || []).length) L.push('', 'À implémenter, étape par étape :', ...f.steps.map((s, i) => `${i + 1}. ${s}`));
+    if ((f.tools || []).length) L.push('', 'Outils et liens cités :', ...f.tools.map(t => `- ${t}`));
+    if ((ai.keywords || []).length) L.push('', 'Mots-clés : ' + ai.keywords.join(', '));
+    return L.join('\n');
+}
+function vaultCopyToClipboard(text, okMsg) {
+    const done = () => { if (typeof toast === 'function') toast(okMsg || 'Copié'); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done).catch(() => vaultCopyFallback(text, done));
+    else vaultCopyFallback(text, done);
+}
+function vaultCopyFallback(text, done) {
+    const ta = document.createElement('textarea'); ta.value = text; ta.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); done(); } catch (e) { if (typeof toast === 'function') toast('Copie impossible'); }
+    ta.remove();
+}
+function vaultCopyFiche(id) { const it = VAULT.items[id]; if (it) vaultCopyToClipboard(vaultFicheText({ id, ...it }), 'Résumé copié'); }
+function vaultCopyList() {
+    const list = vaultFiltered();
+    const head = vaultFilter === 'recent' ? 'Vidéos ajoutées, du plus récent au plus ancien' : 'Vidéos à essayer';
+    vaultCopyToClipboard(`${head} (${list.length})\n\n` + list.map(it => vaultFicheText(it)).join('\n\n----------------------------------------\n\n'), `${list.length} résumé${list.length > 1 ? 's' : ''} copié${list.length > 1 ? 's' : ''}`);
+}
+async function vaultRetryAll() {
+    try { const r = await vaultApi('retry-all'); if (typeof toast === 'function') toast(r.requeued ? `${r.requeued} vidéo(s) remise(s) en file : le PC les reprend` : 'Aucun échec passager à réessayer'); renderVault(); }
+    catch (e) { if (typeof toast === 'function') toast('Impossible pour l\'instant : ' + (e.message || e)); }
 }
 function vaultToggleTodo(id, on) { vaultSet(`items/${id}/todo`, on ? Date.now() : null); renderVault(); }
 

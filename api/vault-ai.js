@@ -226,7 +226,7 @@ export default async function handler(req, res) {
         if (!settings.geminiKey) return res.status(200).json({ items: [], reason: 'pas de clé Gemini' });
         const items = (await fbGet('reelsVault/items')) || {};
         const todo = Object.entries(items)
-          .filter(([, it]) => it && it.url && !(it.ai && it.ai.level === 'full') && !((it.aiFail || {}).n >= 3 && Date.now() - ((it.aiFail || {}).at || 0) < 3 * 3600e3) && !it.aiSkip)
+          .filter(([, it]) => it && it.url && !(it.ai && it.ai.level === 'full') && !((it.aiFail || {}).n >= 3 && Date.now() - ((it.aiFail || {}).at || 0) < 3 * 3600e3) && !((it.aiFail || {}).transient && Date.now() - ((it.aiFail || {}).at || 0) < 10 * 60e3) && !it.aiSkip)
           .sort((a, b) => (b[1].createdAt || 0) - (a[1].createdAt || 0))
           .map(([id, it]) => ({ id, url: it.url, platform: it.platform }));
         // Mode « seulement quand je demande » : le PC attend le bouton du téléphone
@@ -281,9 +281,14 @@ export default async function handler(req, res) {
       }
       if (action === 'fail') {
         const cur = (await fbGet(`reelsVault/items/${body.id}/aiFail`)) || { n: 0 };
-        await fbPut(`reelsVault/items/${body.id}/aiFail`, { n: (cur.n || 0) + 1, reason: String(body.reason || '').slice(0, 200), at: Date.now() });
-        // après 6 échecs, on arrête de la retenter (elle reste dans « Problèmes », bouton Réessayer)
-        if ((cur.n || 0) + 1 >= 6) await fbPut(`reelsVault/items/${body.id}/aiSkip`, true);
+        if (body.transient) {
+          // lenteur passagère (Gemini ou Vercel trop lent) : ce n'est pas la faute de la vidéo, on ne compte pas l'essai ; on réessaie dans 10 min
+          await fbPut(`reelsVault/items/${body.id}/aiFail`, { n: cur.n || 0, reason: String(body.reason || '').slice(0, 200), at: Date.now(), transient: true });
+        } else {
+          await fbPut(`reelsVault/items/${body.id}/aiFail`, { n: (cur.n || 0) + 1, reason: String(body.reason || '').slice(0, 200), at: Date.now() });
+          // après 6 échecs, on arrête de la retenter (elle reste dans « Problèmes », bouton Réessayer)
+          if ((cur.n || 0) + 1 >= 6) await fbPut(`reelsVault/items/${body.id}/aiSkip`, true);
+        }
         // Au moins un rangement d'après le texte (+ la description récupérée par le PC)
         const item = await fbGet(`reelsVault/items/${body.id}`);
         if (item && !item.ai && settings.geminiKey) await analyze(body.id, { extraDesc: body.extraDesc }, settings).catch(() => {});
@@ -325,6 +330,20 @@ export default async function handler(req, res) {
       }
       await fbPatch('reelsVault/settings', { keyOk: okCount ? Date.now() : null, model });
       return res.status(200).json({ ok: okCount > 0, model, keys: keys.length, okCount, states });
+    }
+    if (action === 'retry-all') {
+      // Remet en file toutes les vidéos tombées en échec pour une raison passagère (téléchargement bloqué, lenteur, 504)
+      const items = (await fbGet('reelsVault/items')) || {};
+      const upd = {}; let n = 0;
+      for (const [id, it] of Object.entries(items)) {
+        if (!it || !it.url || (it.ai && it.ai.level === 'full')) continue;
+        const f = it.aiFail || {};
+        if (!(it.aiSkip || f.n || f.transient)) continue;
+        if (!body.all && !/impossible à télécharger|504|Gateway|timeout|trop lent|DRM|Sign in|bot|429|503|quota/i.test(String(f.reason || ''))) continue;
+        upd[`${id}/aiFail`] = null; upd[`${id}/aiSkip`] = null; upd[`${id}/mediaFail`] = null; upd[`${id}/mediaSkip`] = null; n++;
+      }
+      if (n) await fbPatch('reelsVault/items', upd);
+      return res.status(200).json({ ok: true, requeued: n });
     }
     if (action === 'reset-fail' && body.id) { await fbPatch(`reelsVault/items/${body.id}`, { aiFail: null, aiSkip: null, ai: null, mediaFail: null, mediaSkip: null }); return res.status(200).json({ ok: true }); }
     return res.status(400).json({ error: 'action inconnue' });
