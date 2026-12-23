@@ -35,6 +35,7 @@
     <link rel="stylesheet" href="css/sub-settings.css">
     <link rel="stylesheet" href="css/subs-pc.css">
     <link rel="stylesheet" href="css/hub-ia.css">
+    <link rel="stylesheet" href="css/journal.css">
     <link rel="stylesheet" href="css/maquettes.css">
 </head>
 <body>
@@ -86,11 +87,7 @@
             </button>
             <button class="nav-tab" data-view="calendar" onclick="switchView('calendar')">
                 <span class="material-icons-outlined">format_list_bulleted</span>
-                Journal de bord
-            </button>
-            <button class="nav-tab" data-view="fitness" onclick="switchView('fitness')">
-                <span class="material-icons-outlined">fitness_center</span>
-                Santé
+                Journal et santé
             </button>
             <button class="nav-tab" data-view="notes" onclick="switchView('notes')">
                 <span class="material-icons-outlined">sticky_note_2</span>
@@ -554,171 +551,118 @@
         </div>
     </div>
 
-    <!-- ===== CALENDAR VIEW ===== -->
+    <!-- ===== JOURNAL ET SANTÉ : un seul onglet, un seul jour affiché pour les deux ===== -->
     <div id="calendarView" class="view">
-        <div class="section-title" style="margin-bottom: 20px;"><span class="material-icons-outlined">format_list_bulleted</span> Journal de bord</div>
-        
-        <div class="card" style="margin-bottom: 30px;">
-            <div class="fitness-date-container" style="padding: 8px 15px; width: max-content; margin-bottom: 20px; display: flex; align-items: center; background: var(--bg-input); border-radius: 12px; border: 1px solid var(--border);">
-                <button onclick="changeJournalDate(-1)" style="background:transparent; border:none; color:var(--text-primary); cursor:pointer; display:flex; align-items:center;"><span class="material-icons-outlined">chevron_left</span></button>
-                <span class="material-icons-outlined" style="color:var(--text-secondary); margin: 0 5px;">calendar_today</span>
-                <input type="date" id="journalDate" onchange="renderJournal()" style="margin: 0 5px; width:120px; background:transparent; border:none; color:var(--text-primary); outline:none;">
-                <button onclick="changeJournalDate(1)" style="background:transparent; border:none; color:var(--text-primary); cursor:pointer; display:flex; align-items:center;"><span class="material-icons-outlined">chevron_right</span></button>
-                <button onclick="setJournalDateToday()" style="background:var(--brand-grad); color:#fff; box-shadow:var(--brand-shadow); border:none; padding:6px 12px; border-radius:6px; font-weight:bold; cursor:pointer; font-size:12px; margin-left:10px;">Aujourd'hui</button>
-            </div>
-
-            <div style="display:flex; gap:10px; margin-bottom: 20px;">
-                <input type="text" id="journalNewTask" placeholder="Ajouter une tâche pour ce jour..." style="flex:1; padding: 12px 15px; border-radius:12px; background:var(--bg-input); border:1px solid var(--border); color:var(--text-primary); outline:none;" onkeypress="if(event.key==='Enter') addJournalTask()">
-                <button onclick="addJournalTask()" style="padding: 12px 20px; border-radius:12px; background:var(--brand-grad); color:#fff; box-shadow:var(--brand-shadow); border:none; font-weight:bold; cursor:pointer;">Ajouter</button>
-            </div>
-
-            <div id="journalTaskList" style="display:flex; flex-direction:column; gap:10px;">
-                <!-- Tasks injected here -->
+        <div class="dj-head">
+            <h2 class="dj-title">Journal et santé<span class="fly-slot"></span></h2>
+            <div class="dj-day" role="group" aria-label="Jour affiché">
+                <button class="dj-arrow" onclick="changeJournalDate(-1)" aria-label="Jour précédent"><span class="material-icons-outlined">chevron_left</span></button>
+                <label class="dj-date">
+                    <span id="journalDateLabel"></span>
+                    <input type="date" id="journalDate" aria-label="Choisir un jour" onclick="try{this.showPicker()}catch(e){}" onchange="setShownDay(this.value)">
+                </label>
+                <button class="dj-arrow" onclick="changeJournalDate(1)" aria-label="Jour suivant"><span class="material-icons-outlined">chevron_right</span></button>
+                <button class="dj-btn" id="journalToday" onclick="setJournalDateToday()">Aujourd’hui</button>
             </div>
         </div>
 
-        <div class="section-title" style="margin-bottom: 20px;"><span class="material-icons-outlined">history</span> Historique des to-do lists</div>
-        <div class="card jh-card" style="margin-bottom: 30px;">
-            <div class="jh-filters" role="group" aria-label="Filtrer l’historique">
-                <button class="active" data-f="all" onclick="setJournalHistoryFilter('all')">Tout</button>
-                <button data-f="open" onclick="setJournalHistoryFilter('open')">Non terminées</button>
-                <button data-f="done" onclick="setJournalHistoryFilter('done')">Terminées</button>
-            </div>
-            <div id="journalHistory"></div>
+        <!-- Téléphone et petite tablette : on passe de l'un à l'autre -->
+        <div class="dj-tabs" role="tablist" aria-label="Journal ou santé">
+            <button role="tab" id="djTabJournal" data-pane="journal" aria-controls="djJournal" onclick="setDayPane('journal')"><strong>Journal</strong><span id="djTabTasks"></span></button>
+            <button role="tab" id="djTabSante" data-pane="sante" aria-controls="djSante" onclick="setDayPane('sante')"><strong>Santé</strong><span id="djTabWeight"></span></button>
         </div>
 
-        <div class="section-title" style="margin-bottom: 20px;"><span class="material-icons-outlined">calendar_month</span> Historique des Habitudes</div>
-        <div class="card">
-            <div class="fc-header" style="display:flex; justify-content:space-between; align-items:center; margin-bottom:15px; background:var(--bg-card); padding:10px; border-radius:12px; border:1px solid var(--border);">
-                <div class="fc-nav" onclick="changeCalMonth(-1)" style="cursor:pointer;"><span class="material-icons-outlined">chevron_left</span></div>
-                <div class="fc-month" id="calMonthLabel" style="font-weight:bold; font-size:16px;">...</div>
-                <div class="fc-nav" onclick="changeCalMonth(1)" style="cursor:pointer;"><span class="material-icons-outlined">chevron_right</span></div>
-            </div>
-            <div id="calStats" style="text-align:center; margin-bottom:15px; color:var(--text-secondary); font-size:14px;"></div>
-            <div id="calGrid" class="calendar-grid"></div>
-        </div>
-    </div>
-
-    <!-- ===== FITNESS VIEW ===== -->
-    <div id="fitnessView" class="view">
-        <div class="section-title" style="margin-bottom: 20px;"><span class="material-icons-outlined">fitness_center</span> Suivi Corporel</div>
-        <div class="fitness-header">
-            <div class="fitness-date-container">
-                <span class="material-icons-outlined" style="color:var(--text-secondary);">calendar_today</span>
-                <input type="date" id="fitnessDate" onchange="renderFitness()">
-            </div>
-            
-            <div style="display:flex; gap:15px;">
-                <button class="progress-badge target-btn" style="width:auto; padding:0 15px;" onclick="editWeightTarget()" title="Modifier l’objectif de poids">
-                    <div class="bmi-label" style="margin-bottom: 2px;"><span id="fitTargetLabel">Objectif 82kg</span> <span class="material-icons-outlined" style="font-size:12px;vertical-align:-2px">edit</span></div>
-                    <div id="fitProgressText" class="bmi-value" style="color:var(--accent-green);">--%</div>
-                </button>
-                <div class="bmi-badge" id="fitnessBMIBadge">
-                    <div class="bmi-label">IMC</div>
-                    <div class="bmi-value" id="fitnessBMIValue">--</div>
-                </div>
-            </div>
-        </div>
-
-        <div class="fitness-scroll-area" style="flex: 1; overflow-y: auto; overflow-x: hidden; padding-right: 15px; margin-top: 15px;">
-          <!-- Chart Card (Moved to the TOP of the layout) -->
-        <div class="fitness-card chart-card resizable-panel" style="margin-bottom: 20px; display: flex; flex-direction: column;">
-            <div class="fc-header">
-                <span class="material-icons-outlined" style="color:#f48fb1;">trending_up</span>
-                <span>Évolution des 30 derniers jours</span>
-            </div>
-            <div style="position:relative; flex:1; width:100%; min-height:200px;">
-                <canvas id="fitnessChart"></canvas>
-            </div>
-        </div>
-
-        <!-- MAIN GRID -->
-        <div class="fit-layout">
-            <!-- RIGHT PANEL (Bonhomme) -->
-            <div class="fit-right-panel resizable-panel">
-                <svg id="bonhommeSvg" viewBox="0 0 100 150" style="width:100%; height:100%; min-height: 250px;">
-                    <defs>
-                        <!-- Stickman path based on user's new pictogram -->
-                        <g id="stickmanShape">
-                            <circle cx="50" cy="15" r="12" />
-                            <path d="M 38 32 L 15 54 L 22 61 L 38 46 L 38 135 L 47 135 L 47 85 L 53 85 L 53 135 L 62 135 L 62 46 L 78 61 L 85 54 L 62 32 Z" stroke-linejoin="round" stroke-linecap="round" />
-                        </g>
-                    </defs>
-                    
-                    <!-- RED PANTIN (ARRIERE PLAN - DYNAMIQUE) -->
-                    <g id="bonhommeRedBody" style="transform-origin: 50% 50%; transition: transform 0.5s ease-out; fill: var(--accent-red);">
-                        <use href="#stickmanShape" />
-                    </g>
-                    
-                    <!-- GREEN PANTIN (PREMIER PLAN - REFERENCE 82kg) -->
-                    <!-- Semi-transparent fill with solid border so we can see the red one shrinking behind it -->
-                    <g id="bonhommeGreenBody" style="transform-origin: 50% 50%; fill: rgba(0, 200, 83, 0.25); stroke: var(--accent-green); stroke-width: 2;">
-                        <use href="#stickmanShape" />
-                    </g>
-                </svg>
-            </div>
-            <!-- LEFT PANEL (Cards) -->
-            <div class="fit-left-panel resizable-panel">
-                <div class="fit-2x2-grid">
-                    <!-- Poids Card -->
-                    <div class="fitness-card resizable-panel">
-                        <div class="fc-header">
-                            <span class="material-icons-outlined" style="color:var(--accent-pink);">monitor_weight</span>
-                            <span id="fitWeightCardTitle">Poids (Objectif: 82kg)</span>
-                        </div>
-                        <div class="fc-body">
-                            <div class="fc-half">
-                                <div class="fc-subtitle"><span class="material-icons-outlined" style="color:#ffb74d;">wb_sunny</span> Matin</div>
-                                <input type="number" id="fitWeightAM" class="fc-input" step="0.1" onchange="saveFitnessData()" placeholder="--">
-                            </div>
-                            <div class="fc-half">
-                                <div class="fc-subtitle"><span class="material-icons-outlined" style="color:#90caf9;">nights_stay</span> Soir</div>
-                                <input type="number" id="fitWeightPM" class="fc-input" step="0.1" onchange="saveFitnessData()" placeholder="--">
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Cuisses Card -->
-                    <div class="fitness-card resizable-panel">
-                        <div class="fc-header">
-                            <span class="material-icons-outlined" style="color:var(--accent-green);">accessibility_new</span>
-                            <span>Cuisses (Objectif: 58cm)</span>
-                        </div>
-                        <div class="fc-body">
-                            <div class="fc-half">
-                                <div class="fc-subtitle"><span class="material-icons-outlined" style="color:#ffb74d;">wb_sunny</span> Matin</div>
-                                <input type="number" id="fitThighAM" class="fc-input" step="0.5" onchange="saveFitnessData()" placeholder="--">
-                            </div>
-                            <div class="fc-half">
-                                <div class="fc-subtitle"><span class="material-icons-outlined" style="color:#90caf9;">nights_stay</span> Soir</div>
-                                <input type="number" id="fitThighPM" class="fc-input" step="0.5" onchange="saveFitnessData()" placeholder="--">
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Daily Journal -->
-                    <div class="fitness-card resizable-panel">
-                        <div class="fc-header" style="font-size:14px;">
-                            <span class="material-icons-outlined" style="color:var(--accent-blue);">edit_note</span> Journal Quotidien
-                        </div>
-                        <textarea id="fitDailyLog" class="fc-textarea" style="height:80px;" onchange="saveFitnessData()" placeholder="word"></textarea>
-                    </div>
-
-                    <!-- Food Journal -->
-                    <div class="fitness-card resizable-panel">
-                        <div class="fc-header" style="font-size:14px;">
-                            <span class="material-icons-outlined" style="color:var(--accent-teal);">restaurant</span> Journal Alimentaire
-                        </div>
-                        <textarea id="fitFoodLog" class="fc-textarea" style="height:80px;" onchange="saveFitnessData()" placeholder="Notes sur vos repas d'aujourd'hui..."></textarea>
+        <div class="dj-cols">
+            <section class="dj-col dj-a" id="djJournal" data-pane="journal" aria-label="Journal">
+                <div class="dj-card">
+                    <div class="dj-card-head"><h3>Tâches du jour</h3><span class="dj-note" id="journalCount"></span></div>
+                    <form class="dj-add" onsubmit="event.preventDefault(); addJournalTask()">
+                        <label class="sr-only" for="journalNewTask">Nouvelle tâche</label>
+                        <input type="text" id="journalNewTask" placeholder="Ajouter une tâche pour ce jour" autocomplete="off">
+                        <button type="submit" class="dj-btn main">Ajouter</button>
+                    </form>
+                    <div id="journalTaskList"></div>
+                    <div class="dj-field">
+                        <label for="fitDailyLog">Note du jour</label>
+                        <textarea id="fitDailyLog" data-fit="dailyLog" rows="3" onchange="saveFit(this)" placeholder="Ce qui s’est passé, ce que tu veux retenir"></textarea>
                     </div>
                 </div>
-            </div>
 
-            
+                <div class="dj-card">
+                    <div class="dj-card-head">
+                        <h3>Historique</h3>
+                        <div class="dj-seg" role="group" aria-label="Filtrer l’historique">
+                            <button class="active" data-f="all" onclick="setJournalHistoryFilter('all')">Tout</button>
+                            <button data-f="open" onclick="setJournalHistoryFilter('open')">Non terminées</button>
+                            <button data-f="done" onclick="setJournalHistoryFilter('done')">Terminées</button>
+                        </div>
+                    </div>
+                    <div id="journalHistory"></div>
+                </div>
+            </section>
+
+            <section class="dj-col dj-b" id="djSante" data-pane="sante" aria-label="Santé">
+                <div class="dj-card">
+                    <div class="dj-card-head"><h3>Poids et mesures</h3><button class="dj-btn" onclick="editFitTarget()" title="Modifier l’objectif de poids"><span id="fitTargetLabel">Objectif 82 kg</span></button></div>
+                    <div class="dj-weight">
+                        <div class="dj-weight-main">
+                            <div class="dj-big" id="fitBig"></div>
+                            <p class="dj-note" id="fitSub"></p>
+                            <div class="dj-bar" id="fitBar" role="progressbar" aria-label="Chemin parcouru vers l’objectif de poids" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+                            <p class="dj-note" id="fitProgressText"></p>
+                            <p class="dj-note" id="fitnessBMIValue"></p>
+                        </div>
+                        <figure class="dj-man">
+                            <svg viewBox="-20 0 140 150" role="img" aria-label="En rouge ta silhouette, en vert celle de l’objectif">
+                                <defs><g id="stickmanShape">
+                                    <circle cx="50" cy="15" r="12"/>
+                                    <path d="M 38 32 L 15 54 L 22 61 L 38 46 L 38 135 L 47 135 L 47 85 L 53 85 L 53 135 L 62 135 L 62 46 L 78 61 L 85 54 L 62 32 Z" stroke-linejoin="round" stroke-linecap="round"/>
+                                </g></defs>
+                                <g id="bonhommeRedBody"><use href="#stickmanShape"/></g>
+                                <g id="bonhommeGreenBody"><use href="#stickmanShape"/></g>
+                            </svg>
+                            <figcaption>Rouge : ton poids<br>Vert : l’objectif</figcaption>
+                        </figure>
+                    </div>
+                    <div class="dj-measures" role="group" aria-label="Mesures du jour">
+                        <span></span><span class="dj-mh">Matin</span><span class="dj-mh">Soir</span>
+                        <span class="dj-ml">Poids</span>
+                        <label class="dj-num"><input type="number" id="fitWeightAM" data-fit="weightAM" inputmode="decimal" step="0.1" min="0" onchange="saveFit(this)" aria-label="Poids le matin, en kilos"><span>kg</span></label>
+                        <label class="dj-num"><input type="number" id="fitWeightPM" data-fit="weightPM" inputmode="decimal" step="0.1" min="0" onchange="saveFit(this)" aria-label="Poids le soir, en kilos"><span>kg</span></label>
+                        <span class="dj-ml">Cuisses</span>
+                        <label class="dj-num"><input type="number" id="fitThighAM" data-fit="thighAM" inputmode="decimal" step="0.5" min="0" onchange="saveFit(this)" aria-label="Tour de cuisse le matin, en centimètres"><span>cm</span></label>
+                        <label class="dj-num"><input type="number" id="fitThighPM" data-fit="thighPM" inputmode="decimal" step="0.5" min="0" onchange="saveFit(this)" aria-label="Tour de cuisse le soir, en centimètres"><span>cm</span></label>
+                    </div>
+                    <div class="dj-field">
+                        <label for="fitFoodLog">Repas</label>
+                        <textarea id="fitFoodLog" data-fit="foodLog" rows="3" onchange="saveFit(this)" placeholder="Ce que tu as mangé ce jour"></textarea>
+                    </div>
+                </div>
+
+                <div class="dj-card">
+                    <div class="dj-card-head"><h3>30 derniers jours</h3></div>
+                    <div class="dj-charts">
+                        <div><p class="dj-chart-t"><strong>Poids</strong> <span id="fitnessChartNote"></span></p><div class="dj-chart"><canvas id="fitnessChart" role="img" aria-label="Courbe du poids sur 30 jours"></canvas></div></div>
+                        <div><p class="dj-chart-t"><strong>Cuisses</strong> <span id="thighChartNote"></span></p><div class="dj-chart"><canvas id="thighChart" role="img" aria-label="Courbe du tour de cuisse sur 30 jours"></canvas></div></div>
+                    </div>
+                </div>
+            </section>
+
+            <section class="dj-col dj-c" data-pane="journal" aria-label="Historique des habitudes">
+                <div class="dj-card">
+                    <div class="dj-card-head">
+                        <h3>Historique des habitudes</h3>
+                        <div class="dj-day">
+                            <button class="dj-arrow" onclick="changeCalMonth(-1)" aria-label="Mois précédent"><span class="material-icons-outlined">chevron_left</span></button>
+                            <span class="dj-month" id="calMonthLabel"></span>
+                            <button class="dj-arrow" onclick="changeCalMonth(1)" aria-label="Mois suivant"><span class="material-icons-outlined">chevron_right</span></button>
+                        </div>
+                    </div>
+                    <p class="dj-note" id="calStats"></p>
+                    <div id="calGrid" class="calendar-grid"></div>
+                </div>
+            </section>
         </div>
-    
-          </div>
-      </div>
     </div>
 
     <!-- ===== MODAL ===== -->
@@ -1018,8 +962,7 @@
                 <button onclick="closeMoreMenu();switchView('finance')" data-view="finance"><span class="material-icons-outlined">donut_large</span>Dashboard</button>
                 <button onclick="closeMoreMenu();switchView('subscriptions')" data-view="subscriptions"><span class="material-icons-outlined">subscriptions</span>Abonnements</button>
                 <button onclick="closeMoreMenu();switchView('finance2')" data-view="finance2"><span class="material-icons-outlined">account_balance_wallet</span>Finance</button>
-                <button onclick="closeMoreMenu();switchView('calendar')" data-view="calendar"><span class="material-icons-outlined">format_list_bulleted</span>Journal de bord</button>
-                <button onclick="closeMoreMenu();switchView('fitness')" data-view="fitness"><span class="material-icons-outlined">fitness_center</span>Santé</button>
+                <button onclick="closeMoreMenu();switchView('calendar')" data-view="calendar"><span class="material-icons-outlined">format_list_bulleted</span>Journal et santé</button>
                 <button onclick="closeMoreMenu();switchView('vault')" data-view="vault"><span class="material-icons-outlined">video_library</span>Reels Vault</button>
                 <button onclick="closeMoreMenu();switchView('factures')" data-view="factures"><span class="material-icons-outlined">bolt</span>Factures</button>
                 <button onclick="closeMoreMenu();switchView('studio')" data-view="studio"><span class="material-icons-outlined">movie_filter</span>Studio</button>

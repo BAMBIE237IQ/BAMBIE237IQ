@@ -38,7 +38,7 @@ function watchOverlay(ov) {
 }
 
 // ----- Apparition des cartes quand un onglet s'ouvre -----
-const RISE_SELECTOR = '.today-head, .today-summary > *, .stats-row > *, .period-selector, .section-header, .card, .chart-card, .sub-tabs, .fitness-header';
+const RISE_SELECTOR = '.today-head, .today-summary > *, .stats-row > *, .period-selector, .section-header, .card, .chart-card, .sub-tabs, .dj-head, .dj-tabs, .dj-card';
 function enterView(view) {
     if (REDUCE_MOTION.matches || !view) return;
     let i = 0;

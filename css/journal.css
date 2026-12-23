@@ -1,0 +1,155 @@
+/* ===== JOURNAL ET SANTÉ =====
+   Règles de Handy : surfaces unies, une bordure de 1 px, coins de 10 px (cartes) et 6 px (champs, boutons),
+   le rouge pour l'action principale seulement, une liste = un seul bloc avec des séparateurs. */
+#calendarView { --dj-gap: 16px; }
+.dj-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px; margin-bottom: 24px; }
+.dj-title { font-size: 30px; font-weight: 800; letter-spacing: -.02em; line-height: 1.1; display: inline-flex; align-items: center; gap: 12px; }
+
+/* Jour affiché */
+.dj-day { display: flex; align-items: center; gap: 8px; }
+.dj-arrow { width: 40px; height: 40px; flex: none; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-card); color: var(--text-primary); display: inline-flex; align-items: center; justify-content: center; font-size: 18px; cursor: pointer; }
+.dj-date { position: relative; height: 40px; min-width: 212px; padding: 0 16px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-card); display: inline-flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+.dj-date input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.dj-date input::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: 100%; height: 100%; cursor: pointer; }
+.dj-month { min-width: 128px; text-align: center; font-size: 15px; font-weight: 700; }
+.dj-btn { height: 40px; padding: 0 16px; border: 1px solid var(--border-light); border-radius: 6px; background: transparent; color: var(--text-primary); font: inherit; font-size: 14px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; white-space: nowrap; cursor: pointer; }
+.dj-btn.main { background: var(--brand); border-color: var(--brand); color: #fff; }
+.dj-date:focus-within, .dj-arrow:focus-visible, .dj-btn:focus-visible, .dj-tabs button:focus-visible, .dj-seg button:focus-visible, .dj-check:focus-visible, .dj-x:focus-visible, .dj-past button:focus-visible, .cal-edit:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+@media (hover: hover) {
+    .dj-arrow:hover, .dj-date:hover, .dj-btn:hover { border-color: #6b6b6b; background: var(--bg-elevated); }
+    .dj-btn.main:hover { background: #c91725; border-color: #c91725; }
+}
+
+/* Volets du téléphone */
+.dj-tabs { display: none; }
+
+/* Colonnes du PC : journal à gauche, santé puis habitudes à droite */
+.dj-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto 1fr; gap: var(--dj-gap); align-items: start; }
+.dj-a { grid-column: 1; grid-row: 1 / span 2; }
+.dj-b { grid-column: 2; grid-row: 1; }
+.dj-c { grid-column: 2; grid-row: 2; }
+.dj-col { display: flex; flex-direction: column; gap: var(--dj-gap); min-width: 0; }
+
+.dj-card { background: var(--bg-card); border: 1px solid var(--border); border-radius: 10px; padding: 24px; min-width: 0; }
+.dj-card-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 16px; min-height: 40px; margin-bottom: 16px; }
+.dj-card-head h3 { font-size: 18px; font-weight: 800; letter-spacing: -.01em; }
+.dj-note { font-size: 14px; line-height: 1.45; color: var(--text-secondary); }
+.dj-note strong { color: var(--text-primary); }
+.dj-empty { padding: 16px 0; font-size: 15px; line-height: 1.45; color: var(--text-secondary); }
+
+/* Champs */
+.dj-add { display: flex; gap: 8px; margin-bottom: 8px; }
+.dj-add input, .dj-field textarea, .dj-num { border: 1px solid var(--border-light); border-radius: 6px; background: var(--bg-input); color: var(--text-primary); }
+.dj-add input { flex: 1; min-width: 0; height: 44px; padding: 0 12px; font: inherit; font-size: 16px; outline: none; }
+.dj-add .dj-btn { height: 44px; }
+.dj-field { display: flex; flex-direction: column; gap: 8px; margin-top: 24px; }
+.dj-field label { font-size: 14px; font-weight: 700; }
+.dj-field textarea { width: 100%; min-height: 88px; padding: 12px; font: inherit; font-size: 16px; line-height: 1.45; resize: vertical; outline: none; }
+.dj-add input::placeholder, .dj-field textarea::placeholder { color: #8f8f8f; opacity: 1; }
+.dj-add input:focus, .dj-field textarea:focus, .dj-num:focus-within { border-color: #fff; }
+
+/* Tâches du jour : une liste, des séparateurs */
+.dj-task { display: flex; align-items: center; gap: 4px; min-height: 52px; border-bottom: 1px solid var(--border); }
+.dj-task:last-child { border-bottom: none; }
+.dj-task-text { flex: 1; min-width: 0; padding: 12px 0; font-size: 16px; line-height: 1.35; overflow-wrap: anywhere; }
+.dj-check, .dj-x { width: 44px; height: 44px; flex: none; border: none; border-radius: 6px; background: none; color: var(--text-secondary); display: inline-flex; align-items: center; justify-content: center; font-size: 22px; cursor: pointer; }
+.dj-check { margin-left: -11px; }
+.dj-x { margin-right: -11px; font-size: 18px; }
+.dj-task.done .dj-check, .dj-past-task.done .ph-duotone { color: var(--brand-bright); }
+.dj-task.done .dj-task-text, .dj-past-task.done span:last-child { color: var(--text-secondary); text-decoration: line-through; }
+
+/* Historique */
+.dj-seg { display: inline-flex; border: 1px solid var(--border-light); border-radius: 6px; overflow: hidden; }
+.dj-seg button { height: 38px; padding: 0 12px; border: none; border-left: 1px solid var(--border-light); background: transparent; color: var(--text-secondary); font: inherit; font-size: 14px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.dj-seg button:first-child { border-left: none; }
+.dj-seg button.active { background: #333; color: #fff; }
+.dj-past { padding: 8px 0 12px; border-bottom: 1px solid var(--border); }
+.dj-past:first-child { padding-top: 0; }
+.dj-past:last-child { border-bottom: none; padding-bottom: 0; }
+.dj-past-head { width: 100%; min-height: 40px; padding: 0; border: none; background: none; color: var(--text-primary); font: inherit; font-size: 15px; font-weight: 700; text-align: left; display: flex; align-items: center; justify-content: space-between; gap: 12px; cursor: pointer; }
+.dj-past-head small { flex: none; font-size: 14px; font-weight: 600; color: var(--text-secondary); }
+@media (hover: hover) { .dj-past-head:hover span { text-decoration: underline; text-underline-offset: 3px; } }
+.dj-past-task { width: 100%; min-height: 36px; padding: 6px 0; border: none; background: none; color: var(--text-primary); font: inherit; font-size: 15px; line-height: 1.4; text-align: left; display: flex; align-items: flex-start; gap: 10px; cursor: pointer; overflow-wrap: anywhere; }
+.dj-past-task .ph-duotone { flex: none; margin-top: 1px; font-size: 19px; color: var(--text-secondary); }
+.dj-past-line { margin-top: 4px; font-size: 14px; line-height: 1.45; color: var(--text-secondary); overflow-wrap: anywhere; }
+.dj-past-line b { font-weight: 700; color: var(--text-primary); margin-right: 4px; }
+.dj-more { width: 100%; margin-top: 16px; }
+
+/* Santé */
+.dj-weight { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; }
+.dj-weight-main { flex: 1; min-width: 0; }
+.dj-big { font-size: 48px; font-weight: 800; letter-spacing: -.03em; line-height: 1; margin-bottom: 8px; }
+.dj-big small { font-size: 20px; font-weight: 700; letter-spacing: 0; margin-left: 6px; color: var(--text-secondary); }
+.dj-big.is-text { font-size: 24px; letter-spacing: -.01em; line-height: 1.2; }
+.dj-bar { height: 8px; margin: 16px 0 8px; border-radius: 4px; background: #333; overflow: hidden; }
+.dj-bar i { display: block; height: 100%; border-radius: 4px; background: var(--brand); transition: width .3s ease-out; }
+.dj-weight-main .dj-note + .dj-note { margin-top: 4px; }
+.dj-man { flex: none; width: 132px; margin: 0; text-align: center; }
+.dj-man svg { display: block; width: 100%; height: 142px; }
+.dj-man figcaption { margin-top: 8px; font-size: 13px; line-height: 1.35; color: var(--text-secondary); }
+#bonhommeRedBody { fill: var(--accent-red); transform-origin: 50px 75px; transition: transform .4s ease-out; }
+#bonhommeGreenBody { fill: rgba(0, 200, 83, .25); stroke: var(--accent-green); stroke-width: 2; }
+.dj-measures { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 8px 12px; margin-top: 24px; }
+.dj-mh { font-size: 14px; font-weight: 700; color: var(--text-secondary); }
+.dj-ml { font-size: 15px; font-weight: 700; padding-right: 12px; }
+.dj-num { height: 48px; padding: 0 12px; display: flex; align-items: center; gap: 8px; cursor: text; }
+.dj-num input { flex: 1; min-width: 0; width: 100%; border: none; background: none; color: var(--text-primary); font: inherit; font-size: 20px; font-weight: 700; outline: none; appearance: textfield; -moz-appearance: textfield; }
+.dj-num input::-webkit-outer-spin-button, .dj-num input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.dj-num span { flex: none; font-size: 14px; color: var(--text-secondary); }
+.dj-charts { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; }
+.dj-chart-t { font-size: 14px; line-height: 1.45; color: var(--text-secondary); margin-bottom: 12px; }
+.dj-chart-t strong { display: block; font-size: 15px; color: var(--text-primary); }
+.dj-chart { position: relative; height: 180px; }
+
+/* Historique des habitudes */
+#calendarView .calendar-grid { gap: 6px; margin: 16px 0 0; }
+#calendarView .cal-header { font-size: 13px; font-weight: 600; }
+#calendarView .cal-day { min-height: 64px; border-radius: 6px; background: var(--bg-input); transition: none; }
+#calendarView .cal-day.empty { background: none; }
+#calendarView .cal-day.today { border: 2px solid #fff; padding: 4px; }
+#calendarView .cal-event-text { font-size: 12px; line-height: 1.2; margin: 0; }
+#calendarView .cal-event-badge { background: #fff; }
+.cal-edit { position: absolute; right: 0; bottom: 0; width: 28px; height: 28px; border: none; border-radius: 6px; background: none; color: var(--text-secondary); display: inline-flex; align-items: center; justify-content: center; font-size: 13px; cursor: pointer; }
+#calendarView .cal-event-text + .cal-edit { opacity: 0; }
+@media (hover: hover) { .cal-edit:hover { color: #fff; } #calendarView .cal-day:hover .cal-event-text + .cal-edit { opacity: 1; background: var(--bg-elevated); } }
+
+@media (min-width: 1000px) and (max-width: 1279px) {
+    .dj-charts { grid-template-columns: minmax(0, 1fr); }
+}
+/* Téléphone et petite tablette : un volet à la fois */
+@media (max-width: 999px) {
+    .dj-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; margin-bottom: 16px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-card); }
+    .dj-tabs button { min-height: 52px; padding: 6px 8px; border: none; border-radius: 6px; background: transparent; color: var(--text-secondary); font: inherit; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; }
+    .dj-tabs strong { font-size: 16px; font-weight: 700; }
+    .dj-tabs span { font-size: 13px; }
+    .dj-tabs button[aria-selected="true"] { background: #333; color: #fff; }
+    .dj-cols { display: flex; flex-direction: column; align-items: stretch; }
+    #calendarView[data-pane="journal"] .dj-col[data-pane="sante"], #calendarView[data-pane="sante"] .dj-col[data-pane="journal"] { display: none; }
+}
+@media (max-width: 600px) {
+    .dj-head { gap: 12px; margin-bottom: 16px; }
+    .dj-title { font-size: 28px; }
+    .dj-head .dj-day { width: 100%; }
+    .dj-head .dj-date { flex: 1; min-width: 0; padding: 0 8px; }
+    .dj-arrow, .dj-date, .dj-btn { height: 44px; }
+    .dj-arrow { width: 44px; }
+    .dj-card { padding: 16px; }
+    .dj-charts { grid-template-columns: minmax(0, 1fr); }
+    .dj-chart { height: 160px; }
+    .dj-weight { gap: 12px; }
+    .dj-man { width: 108px; }
+    .dj-man svg { height: 116px; }
+    .dj-measures { gap: 8px; }
+    .dj-ml { padding-right: 4px; }
+    .dj-num { padding: 0 10px; }
+    .dj-seg { width: 100%; }
+    .dj-seg button { flex: 1; padding: 0 4px; height: 42px; }
+    #calendarView .calendar-grid { gap: 4px; }
+    #calendarView .cal-day { min-height: 56px; padding: 4px 2px; }
+    #calendarView .cal-event-text { font-size: 11px; }
+}
+@media (max-width: 360px) {
+    #journalToday { padding: 0 10px; }
+    .dj-big { font-size: 40px; }
+}
+@media (prefers-reduced-motion: reduce) { #bonhommeRedBody, .dj-bar i { transition: none; } }

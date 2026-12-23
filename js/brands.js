@@ -40,7 +40,7 @@ function decorateSubTabs() {
 // ----- Emojis flottants : un par onglet, qui change chaque jour (3 choix), animé en CSS -----
 const VIEW_EMOJI = {
     todayView: ['👋', '✨', '🌞'], weeklyView: ['📅', '✅', '🗓️'], monthlyView: ['📊', '🏆', '🎯'],
-    financeView: ['💸', '💰', '📈'], subscriptionsView: ['📺', '🎬', '🍿'], calendarView: ['📓', '✍️', '💭'], fitnessView: ['💪', '🏃', '🔥']
+    financeView: ['💸', '💰', '📈'], subscriptionsView: ['📺', '🎬', '🍿'], calendarView: ['📓', '💪', '✍️', '🏃', '💭', '🔥']
 };
 function emojiOfToday(list) {
     const t = new Date(), day = Math.floor(Date.UTC(t.getFullYear(), t.getMonth(), t.getDate()) / 86400000);

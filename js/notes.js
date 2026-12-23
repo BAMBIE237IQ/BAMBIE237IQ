@@ -8,7 +8,7 @@
 const NB_KEY = 'handy-notes', NB_DIRTY_KEY = 'handy-notes-dirty';
 const NOTE_SECTIONS = {
     today: 'Accueil', weekly: 'Task Tracker', monthly: 'Habit Tracker', finance: 'Dashboard',
-    subscriptions: 'Abonnements', finance2: 'Finance', calendar: 'Journal de bord', fitness: 'Santé',
+    subscriptions: 'Abonnements', finance2: 'Finance', calendar: 'Journal et santé', fitness: 'Santé',
     vault: 'Reels Vault'
 };
 const NB_COLORS = { '': 'Aucune', red: '#ff5a66', amber: '#f5b544', green: '#3ddc84', teal: '#2ec4c4', blue: '#5b9dff', violet: '#a37bff', pink: '#ff7ac6' };
@@ -808,7 +808,14 @@ function nbFitViewport() {
 }
 
 // ---------- accès depuis les autres rubriques (bouton jaune « Notes ») ----------
-function currentNoteSection() { return NOTE_SECTIONS[S.currentView] ? S.currentView : null; }
+// Journal et santé : sur téléphone, le volet Santé garde son propre carnet ; sinon c'est le carnet du journal
+function currentNoteSection() {
+    if (S.currentView === 'calendar') {
+        const has = s => NB.books['sec-' + s] && !NB.books['sec-' + s].deleted;
+        return (dayPane === 'sante' && window.innerWidth < 1000) || (!has('calendar') && has('fitness')) ? 'fitness' : 'calendar';
+    }
+    return NOTE_SECTIONS[S.currentView] ? S.currentView : null;
+}
 function openNotes(sec) {
     sec = sec || currentNoteSection();
     if (sec) {

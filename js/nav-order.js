@@ -1,6 +1,6 @@
 // ==================== ORGANISER LES ONGLETS ====================
 // Ordre et visibilité des onglets (barre du haut sur PC + menu « Tous les onglets » sur mobile).
-// Préférence : S.navPrefs = { order: ['today', 'weekly', ...], hidden: ['fitness', ...] }
+// Préférence : S.navPrefs = { v: 2, order: ['today', 'weekly', ...], hidden: ['studio', ...] }
 // enregistrée avec le reste des données (Firebase + stockage local) : la même sur tous les appareils.
 
 let NAV_DEFAULT = null;          // ordre d'origine, lu dans le HTML au premier appel
@@ -21,7 +21,15 @@ function navItems() {
 
 function navPrefs() {
     const p = S.navPrefs || {};
-    return { order: Array.isArray(p.order) ? p.order : [], hidden: Array.isArray(p.hidden) ? p.hidden : [] };
+    let order = Array.isArray(p.order) ? p.order : [], hidden = Array.isArray(p.hidden) ? p.hidden : [];
+    // Avant la version 2, « Journal de bord » et « Santé » étaient deux onglets : l'onglet commun
+    // prend la place du premier des deux et reste visible si l'un des deux l'était.
+    if (p.v !== 2) {
+        const c = order.indexOf('calendar'), f = order.indexOf('fitness');
+        if (f >= 0 && (c < 0 || f < c)) order = order.filter(k => k !== 'calendar').map(k => (k === 'fitness' ? 'calendar' : k));
+        if (!(hidden.includes('calendar') && hidden.includes('fitness'))) hidden = hidden.filter(k => k !== 'calendar');
+    }
+    return { order, hidden };
 }
 
 // Ordre effectif : celui choisi, puis les onglets ajoutés depuis (à leur place d'origine)
@@ -55,7 +63,7 @@ function applyNavPrefs() {
 }
 
 function saveNavPrefs(order, hidden) {
-    S.navPrefs = { order, hidden };
+    S.navPrefs = { v: 2, order, hidden };
     try { localStorage.setItem('handyNavPrefs', JSON.stringify(S.navPrefs)); } catch (e) {}
     save();
     applyNavPrefs();

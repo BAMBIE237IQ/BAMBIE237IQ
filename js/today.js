@@ -24,7 +24,7 @@ function getLatestWeight(upTo) {
     const keys = Object.keys(recs).filter(k => k <= limit && (parseFloat(recs[k].weightAM) || parseFloat(recs[k].weightPM))).sort();
     if (!keys.length) return null;
     const k = keys[keys.length - 1], r = recs[k];
-    return { date: k, am: parseFloat(r.weightAM) || 0, pm: parseFloat(r.weightPM) || 0, value: parseFloat(r.weightAM) || parseFloat(r.weightPM) };
+    return { date: k, am: parseFloat(r.weightAM) || 0, pm: parseFloat(r.weightPM) || 0, value: fitMean(r.weightAM, r.weightPM) };
 }
 
 function getWeightSeries(endDate, days) {

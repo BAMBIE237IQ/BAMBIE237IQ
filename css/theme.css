@@ -66,10 +66,9 @@ h1, h2, h3, .section-title, .period-label, .stat-value, .kpi-value, .sum-value {
 .qa-type button.active { color: #fff; }
 .qa-overlay.is-income .qa-type button.active { color: #04210f; }
 .kpi-value.pos, .sum-value .pos { color: var(--accent-green); }
-.jh-count.all { color: #fff; background: var(--brand); }
 
 /* ===== CARTES ===== */
-.t-card, .sum-card, .kpi, .stat-card, .card, .chart-card, .day-card, .fitness-card, .sub-card, .fin-compare-card, .compare-card {
+.t-card, .sum-card, .kpi, .stat-card, .card, .chart-card, .day-card, .sub-card, .fin-compare-card, .compare-card {
     border-radius: 18px;
     border-color: var(--border);
 }

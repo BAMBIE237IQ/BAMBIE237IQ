@@ -78,7 +78,8 @@ function renderCalendar() {
         checkedCount = Object.keys(S.calendarChecked).length;
     }
 
-    document.getElementById('calStats').innerHTML = `🔥 Chaîne : <strong>${streak} jours</strong> &nbsp;|&nbsp; ✅ Total : <strong>${checkedCount} jours</strong>`;
+    const days = n => `<strong>${n} jour${n > 1 ? 's' : ''}</strong>`;
+    document.getElementById('calStats').innerHTML = `Chaîne en cours : ${days(streak)}. Total : ${days(checkedCount)}. Touche un jour pour le cocher, le crayon pour y noter un événement.`;
 
     for (let d = 1; d <= daysInMonth; d++) {
         let dStr = y + '-' + String(m+1).padStart(2,'0') + '-' + String(d).padStart(2,'0');
@@ -94,9 +95,7 @@ function renderCalendar() {
             ${hasEvent ? `<div class="cal-event-badge"></div>` : ''}
             <div class="cal-num">${d}</div>
             ${hasEvent ? `<div class="cal-event-text">${escHtml(hasEvent)}</div>` : ''}
-            <button class="icon-btn" style="position:absolute; bottom:2px; right:2px; width:20px; height:20px; padding:0; background:transparent; border:none; color:var(--text-secondary); opacity:0.5; z-index:2;" onclick="editCalEvent('${dStr}', event)">
-               <span class="material-icons-outlined" style="font-size:12px;">edit</span>
-            </button>
+            <button class="cal-edit" onclick="editCalEvent('${dStr}', event)" aria-label="Noter un événement le ${d} ${MONTHS[m].toLowerCase()}"><span class="material-icons-outlined">edit</span></button>
         </div>`;
     }
 

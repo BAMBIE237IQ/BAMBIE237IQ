@@ -252,29 +252,6 @@ body.blur-amounts .sum-card.blurable .sum-value, body.blur-amounts .sum-card.blu
 .more-list button.active { border-color: var(--accent-teal); color: var(--accent-teal); background: var(--accent-teal-bg); }
 .more-list button.active .material-icons-outlined { color: var(--accent-teal); }
 
-/* ===== HISTORIQUE DES TO-DO LISTS ===== */
-.jh-filters { display: inline-flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
-.jh-filters button { height: 36px; padding: 0 14px; border-radius: 18px; border: 1px solid var(--border); background: transparent; color: var(--text-secondary); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
-.jh-filters button.active { background: var(--accent-teal-bg); border-color: var(--accent-teal); color: var(--accent-teal); }
-#journalHistory { display: flex; flex-direction: column; gap: 12px; }
-.jh-day { padding: 14px 16px; border-radius: 14px; background: var(--bg-input); border: 1px solid var(--border); display: flex; flex-direction: column; gap: 6px; }
-.jh-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 0; border: none; background: none; color: var(--text-primary); font: inherit; cursor: pointer; text-align: left; }
-.jh-head:hover .jh-date { color: var(--accent-teal); }
-.jh-date { font-size: 14px; font-weight: 700; }
-.jh-count { font-size: 13px; font-weight: 700; color: var(--text-secondary); padding: 2px 10px; border-radius: 10px; background: var(--bg-card); }
-.jh-count.all { color: var(--accent-teal); background: var(--accent-teal-bg); }
-.jh-bar { height: 4px; border-radius: 2px; background: var(--border); overflow: hidden; margin-bottom: 4px; }
-.jh-bar div { height: 100%; background: var(--accent-teal); }
-.jh-task { display: flex; align-items: center; gap: 6px; font-size: 14px; }
-.jh-task button { width: 36px; height: 36px; flex-shrink: 0; border: none; background: none; color: var(--text-secondary); cursor: pointer; display: flex; align-items: center; justify-content: center; border-radius: 8px; }
-.jh-task.done button { color: var(--accent-teal); }
-.jh-task.done span:last-child { text-decoration: line-through; color: var(--text-secondary); }
-.jh-empty { padding: 16px 0; text-align: center; color: var(--text-secondary); font-size: 14px; }
-.jh-more { align-self: center; height: 40px; padding: 0 18px; font-size: 13px; }
-
-/* Objectif de poids cliquable */
-.target-btn { font: inherit; color: inherit; cursor: pointer; border: 1px solid var(--border); }
-.target-btn:hover { border-color: var(--accent-teal); }
 
 @media (max-width: 768px) {
     .today-head { order: 0; }

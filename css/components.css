@@ -225,17 +225,6 @@
     .top-nav .mobile-dropdown-icon { display: none !important; }
     .top-nav .logo { margin: 0 auto; } /* Center logo */
     .main-content { padding-bottom: 90px !important; } /* Space for bottom nav */
-    
-    /* Order fitness items */
-    .fit-layout { display: flex; flex-direction: column; }
-    .fit-left-panel { order: 1; } /* Cards first */
-    .fit-right-panel { order: 2; min-height: 200px; padding: 10px; } /* Bonhomme second */
-}
-
-@media (max-width: 480px) {
-    .fc-body { flex-direction: column; gap: 10px; }
-    .fitness-header { flex-direction: column; align-items: stretch; gap: 10px; }
-    .fitness-header > div { justify-content: space-between; }
 }
 
 /* ===== PRINT ===== */

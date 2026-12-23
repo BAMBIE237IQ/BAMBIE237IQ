@@ -29,6 +29,8 @@ const MI_TO_PH = {
     tiktok: 'tiktok-logo', instagram: 'instagram-logo', youtube: 'youtube-logo', facebook: 'facebook-logo', x_logo: 'x-logo', pinterest: 'pinterest-logo',
     vimeo: 'vimeo-logo', threads: 'threads-logo', snapchat: 'snapchat-logo', linkedin: 'linkedin-logo', public: 'globe',
     auto_awesome: 'sparkle', send: 'paper-plane-tilt', grid_view: 'squares-four', hub: 'graph', fit_screen: 'corners-out', hourglass_empty: 'hourglass', open_in_full: 'arrows-out-simple',
+    bolt: 'lightning', expand_less: 'caret-up', checklist: 'list-checks', upload_file: 'file-arrow-up', photo_camera: 'camera', picture_as_pdf: 'file-pdf', event: 'calendar-blank', undo: 'arrow-counter-clockwise',
+    crop_free: 'selection', table_view: 'table', lightbulb: 'lightbulb', repeat: 'repeat', add_task: 'list-plus',
     smart_toy: 'robot', tune: 'sliders-horizontal', folder_open: 'folder-open', sync: 'arrows-clockwise', bug_report: 'bug', terminal: 'terminal-window', keyboard_arrow_up: 'caret-up', keyboard_arrow_down: 'caret-down', description: 'file-text', wifi_off: 'wifi-slash', computer: 'desktop'
 };
 
