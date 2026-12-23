@@ -60,7 +60,7 @@ function computeSubCA(y, m) {
     const rows = [], byService = {};
     let total = 0;
     for (const c of S.subscriptions || []) {
-        if (c.status && /rembours/i.test(c.status)) continue;
+        if (!c || (c.status && /rembours/i.test(c.status))) continue;
         // Période en cours + périodes déjà renouvelées (historique)
         for (const p of subPeriods(c)) {
             const amount = subAmount(p);

@@ -6,6 +6,7 @@
 //   3. chaque ligne ouvre directement ce qu'elle montre (la fiche du client, la note, la vidéo…).
 
 const HOME_MONTHS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+const HOME_DAY = /^\d{4}-\d{2}-\d{2}$/;
 const homeLast = {};                  // dernier contenu écrit dans chaque bloc
 let homeFluent = null;                // anglais : ce que le compte Google connaît { startDate, updatedAt, day, streak }
 
@@ -26,6 +27,9 @@ const homeEmpty = (loaded, text, button) => !loaded && (!authKnown || currentUse
 /** « 1 client », « 2 clients » (en français, zéro reste au singulier). */
 const homeN = (n, one, many) => `${formatFCFA(n)} ${n > 1 ? (many || one + 's') : one}`;
 const homeMoney = html => `<span class="hm-money">${html}</span>`;
+/** Mouvements d'un mois. La base rend parfois une liste « à trous » sous forme d'objet : on lit les deux. */
+const homeTx = (ledger, mk) => Object.values((ledger || {})[mk] || {}).filter(t => t && Number.isFinite(+t.amount));
+const homeClients = () => Object.values(S.subscriptions || {}).filter(Boolean);
 /** Nombre de jours entre aujourd'hui et une date AAAA-MM-JJ (négatif : passé). */
 function homeGap(k) {
     const [y, m, d] = String(k).split('-').map(Number), t = new Date();
@@ -61,32 +65,36 @@ function homeFigures() {
     const now = new Date(), y = now.getFullYear(), m = now.getMonth(), mk = monthKey(y, m), month = MONTHS[m].toLowerCase();
     const cell = (click, name, value, unit, sub, money) => `<button class="hm-fig" data-k="${escAttr(name)}" onclick="${click}"><span>${name}</span><strong class="${money ? 'hm-money' : ''}${String(value).length > 9 ? ' long' : ''}"><b>${value}</b> <i>${unit}</i></strong><small>${sub}</small></button>`;
     const out = [];
+    // chaque chiffre à part : si l'un ne peut pas se calculer, les autres restent
+    const add = (view, fn) => { if (homeShown(view)) try { out.push(fn()); } catch (e) { console.warn('Accueil', view, e); } };
 
-    if (homeShown('weekly')) {
+    add('weekly', () => {
         // semaine en cours : de dimanche à aujourd'hui, comme dans Task Tracker
         let done = 0, all = 0;
         for (let i = now.getDay(); i >= 0; i--) { const x = new Date(y, m, now.getDate() - i); for (const h of S.habits) { all++; if (isHabitDone(h.id, x)) done++; } }
-        out.push(cell("switchView('weekly')", 'Task Tracker', all ? Math.round(done / all * 100) : 0, '%', all ? `${done} cases sur ${all} cette semaine` : 'Aucune habitude'));
-    }
-    if (homeShown('monthly')) {
+        return cell("switchView('weekly')", 'Task Tracker', all ? Math.round(done / all * 100) : 0, '%', all ? `${done} cases sur ${all} cette semaine` : 'Aucune habitude');
+    });
+    add('monthly', () => {
         const pcts = S.habits.map(h => ({ name: h.name, p: getHabitPct(h.id, y, m) })), top = pcts.slice().sort((a, b) => b.p - a.p)[0];
-        out.push(cell("switchView('monthly')", 'Habit Tracker', pcts.length ? Math.round(pcts.reduce((s, x) => s + x.p, 0) / pcts.length) : 0, '%',
-            top && top.p ? `en ${month}, en tête ${escHtml(top.name)} (${top.p} %)` : `en ${month}`));
-    }
-    if (homeShown('subscriptions')) {
+        return cell("switchView('monthly')", 'Habit Tracker', pcts.length ? Math.round(pcts.reduce((s, x) => s + x.p, 0) / pcts.length) : 0, '%',
+            top && top.p ? `en ${month}, en tête ${escHtml(top.name)} (${top.p} %)` : `en ${month}`);
+    });
+    add('subscriptions', () => {
         const s = homeSubsData();
-        out.push(cell("switchView('subscriptions')", 'Abonnements', formatFCFA(s.active), s.active > 1 ? 'clients actifs' : 'client actif',
-            s.soon ? `${s.soon} ${s.soon > 1 ? 'finissent' : 'finit'} sous 5 jours` : 'Aucune fin sous 5 jours'));
-        const p = new Date(y, m - 1, 1), ca = computeSubCA(y, m), diff = Math.round(ca.total - computeSubCA(p.getFullYear(), p.getMonth()).total);
-        out.push(cell("switchView('subscriptions'); openCAPanel()", 'CA abonnements', formatFCFA(ca.total), 'FCFA',
-            (ca.cost ? `Bénéfice ${homeMoney((ca.profit < 0 ? '−' : '') + formatFCFA(Math.abs(ca.profit)))}, ` : '') + (diff ? `${homeMoney((diff > 0 ? '+' : '−') + formatFCFA(Math.abs(diff)))} par rapport à ${MONTHS[p.getMonth()].toLowerCase()}` : `comme en ${MONTHS[p.getMonth()].toLowerCase()}`), true));
-    }
-    for (const [view, name, ledger] of [['finance', 'Dashboard', S.transactions], ['finance2', 'Finance', S.finance2Transactions]]) {
-        if (!homeShown(view)) continue;
-        const t = (ledger || {})[mk] || [], inc = sumTx(t, 'income'), exp = sumTx(t, 'expense'), n = inc - exp;
-        out.push(cell(`homeOpenMonth('${view}', ${y}, ${m})`, name, `${n > 0 ? '+' : n < 0 ? '−' : ''}${formatFCFA(Math.abs(n))}`, 'FCFA',
-            t.length ? `Entrées ${homeMoney(formatFCFA(inc))}, sorties ${homeMoney(formatFCFA(exp))}` : `Rien de noté en ${month}`, true));
-    }
+        return cell("switchView('subscriptions')", 'Abonnements', formatFCFA(s.active), s.active > 1 ? 'clients actifs' : 'client actif',
+            s.soon ? `${s.soon} ${s.soon > 1 ? 'finissent' : 'finit'} sous 5 jours` : 'Aucune fin sous 5 jours');
+    });
+    add('subscriptions', () => {
+        const p = new Date(y, m - 1, 1), before = MONTHS[p.getMonth()].toLowerCase(), ca = computeSubCA(y, m), diff = Math.round(ca.total - computeSubCA(p.getFullYear(), p.getMonth()).total);
+        return cell("switchView('subscriptions'); openCAPanel()", 'CA abonnements', formatFCFA(ca.total), 'FCFA',
+            (ca.cost ? `Bénéfice ${homeMoney((ca.profit < 0 ? '−' : '') + formatFCFA(Math.abs(ca.profit)))}, ` : '')
+            + (diff ? `${homeMoney((diff > 0 ? '+' : '−') + formatFCFA(Math.abs(diff)))} par rapport à ${before}` : `comme en ${before}`), true);
+    });
+    for (const [view, name, ledger] of [['finance', 'Dashboard', S.transactions], ['finance2', 'Finance', S.finance2Transactions]]) add(view, () => {
+        const t = homeTx(ledger, mk), sum = type => t.reduce((s, x) => s + (x.type === type ? +x.amount : 0), 0), inc = sum('income'), exp = sum('expense'), n = inc - exp;
+        return cell(`homeOpenMonth('${view}', ${y}, ${m})`, name, `${n > 0 ? '+' : n < 0 ? '−' : ''}${formatFCFA(Math.abs(n))}`, 'FCFA',
+            t.length ? `Entrées ${homeMoney(formatFCFA(inc))}, sorties ${homeMoney(formatFCFA(exp))}` : `Rien de noté en ${month}`, true);
+    });
     return out.join('');
 }
 function homeOpenMonth(view, y, m) {
@@ -96,7 +104,7 @@ function homeOpenMonth(view, y, m) {
 
 // ---------- Abonnements : qui relancer, qui finit bientôt ----------
 function homeSubsData() {
-    const list = (S.subscriptions || []).filter(c => c && !c.suspended && !(c.status && SUB_INACTIVE.test(c.status))), dated = [];
+    const list = homeClients().filter(c => !c.suspended && !(c.status && SUB_INACTIVE.test(c.status))), dated = [];
     let active = 0, soon = 0, expired = 0;
     for (const c of list) {
         const left = c.end && !(c.duration && /life|vie/i.test(c.duration)) ? subDaysLeft(c.end) : null;
@@ -123,7 +131,7 @@ function homeSubs() {
         endSub: left < 0 ? `depuis ${-left} jour${left < -1 ? 's' : ''}` : left > 1 ? `le ${homeDate(c.end)}` : '',
         tone: left < 0 ? 'late' : left <= 1 ? 'now' : ''
     }));
-    const owe = (S.subscriptions || []).filter(c => c && subDue(c) > 0), due = owe.reduce((s, c) => s + subDue(c), 0);
+    const owe = homeClients().filter(c => subDue(c) > 0), due = owe.reduce((s, c) => s + subDue(c), 0);
     if (due) rows.push(homeRow({ k: 'du', click: "switchView('subscriptions'); openCAPanel()", main: 'Reste à encaisser',
         sub: escHtml(owe.map(c => c.name || 'Client').slice(0, 3).join(', ')) + (owe.length > 3 ? ` et ${owe.length - 3} de plus` : ''), end: homeMoney(formatFCFA(due) + ' FCFA') }));
     const note = expired ? homeN(expired, 'abonnement expiré', 'abonnements expirés') : '';
@@ -139,16 +147,19 @@ function homeMoves() {
     for (const [view, name, led] of ledgers) {
         let n = 0;
         for (const mk of Object.keys(led || {}).sort().reverse()) {
-            for (const t of led[mk] || []) if (t && t.date && t.date <= today) { all.push({ t, view, name, mk, i: n }); n++; }
+            for (const t of homeTx(led, mk)) {
+                const date = t.date || `${mk}-${String(t.day || 1).padStart(2, '0')}`;      // anciennes lignes : jour et mois seulement
+                if (date <= today) { all.push({ t, date, view, name, mk, i: n }); n++; }
+            }
             if (n >= 5) break;                 // les mois plus anciens ne peuvent plus entrer dans la liste
         }
     }
-    all.sort((a, b) => b.t.date.localeCompare(a.t.date) || b.i - a.i);
+    all.sort((a, b) => b.date.localeCompare(a.date) || b.i - a.i);
     const title = ledgers.length === 2 ? 'Dashboard et Finance' : ledgers[0][1], open = `switchView('${ledgers[0][0]}')`;
-    const rows = all.slice(0, 5).map(({ t, view, name, mk }) => {
+    const rows = all.slice(0, 5).map(({ t, date, view, name, mk }) => {
         const [y, m] = mk.split('-').map(Number), inc = t.type === 'income';
         return homeRow({ k: 't' + t.id, click: `homeOpenMonth('${view}', ${y}, ${m - 1})`, main: escHtml(t.label || (inc ? 'Entrée' : 'Dépense')),
-            sub: `${homeUp(homeDate(t.date))}${ledgers.length === 2 ? `, ${name}` : ''}`, end: homeMoney(`${inc ? '+' : '−'}${formatFCFA(t.amount)}`), tone: inc ? 'in' : '' });
+            sub: `${homeUp(homeDate(date))}${ledgers.length === 2 ? `, ${name}` : ''}`, end: homeMoney(`${inc ? '+' : '−'}${formatFCFA(+t.amount)}`), tone: inc ? 'in' : '' });
     });
     return homeHead(title, open, rows.length ? 'Derniers mouvements, en FCFA' : '')
         + (rows.length ? `<div class="hm-list">${rows.join('')}</div>` : homeEmpty(!isInitialLoad, 'Aucun mouvement noté.', '<button class="dj-btn" onclick="openQuickAdd()">Nouvelle transaction</button>'));
@@ -171,7 +182,7 @@ function homeHealth() {
     const rows = [];
     // événements à venir (posés dans l'historique des habitudes)
     const ev = S.calendarEvents || {};
-    Object.keys(ev).filter(k => k >= today && ev[k]).sort().slice(0, 3).forEach(k => {
+    Object.keys(ev).filter(k => HOME_DAY.test(k) && k >= today && ev[k]).sort().slice(0, 3).forEach(k => {
         const gap = homeGap(k);
         rows.push(homeRow({ k: 'e' + k, click: `homeOpenDay('${k}')`, main: escHtml(ev[k]), sub: `Événement, ${journalDayLabel(k).toLowerCase()}`, end: gap === 0 ? 'Aujourd’hui' : gap === 1 ? 'Demain' : `${gap} jours`, tone: gap <= 1 ? 'now' : '' }));
     });
@@ -180,7 +191,7 @@ function homeHealth() {
     for (let i = 1; i <= 7; i++) {
         const k = localDateStr(new Date(now.getFullYear(), now.getMonth(), now.getDate() - i)), list = (S.journal || {})[k];
         (Array.isArray(list) ? list : []).forEach((t, n) => {
-            if (t.done) return;
+            if (!t || t.done || !t.text) return;
             if (++left <= 3) rows.push(homeRow({ k: `j${k}-${n}`, click: `homeOpenDay('${k}')`, main: escHtml(t.text), sub: `Tâche pas terminée, ${journalDayLabel(k).toLowerCase()}` }));
         });
     }
@@ -217,6 +228,12 @@ function homeNotes() {
 function homeOpenNote(id) { switchView('notes'); openNote(id); }
 
 // ---------- Reels Vault ----------
+/** « ajoutée hier », « ajoutée le 14 déc. » */
+function homeAdded(ts) {
+    if (!ts) return '';
+    const k = localDateStr(new Date(ts));
+    return `ajoutée ${homeGap(k) > -2 ? '' : 'le '}${homeDate(k)}`;
+}
 function homeVault() {
     const all = vaultItems();
     if (!all.length) return homeHead('Reels Vault', "switchView('vault')") + homeEmpty(vaultLoaded, 'Aucune vidéo rangée. Colle un lien TikTok, Instagram ou YouTube dans Reels Vault pour commencer.');
@@ -224,7 +241,7 @@ function homeVault() {
     const rows = all.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)).slice(0, 4).map(it => homeRow({
         k: 'v' + it.id, cls: 'has-thumb', click: `homeOpenVideo('${escAttr(it.id)}')`,
         lead: `<span class="hm-thumb">${it.thumb ? `<img src="${escAttr(it.thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}<span class="material-icons-outlined">play_circle</span></span>`,
-        main: escHtml(vaultTitle(it)), sub: `${escHtml(vaultCatName(vaultItemCat(it)))}, ${it.createdAt ? 'ajoutée ' + (Date.now() - it.createdAt < 2 * 864e5 ? homeDate(localDateStr(new Date(it.createdAt))) : 'le ' + homeDate(localDateStr(new Date(it.createdAt)))) : ''}${it.seen ? '' : ', pas encore vue'}`
+        main: escHtml(vaultTitle(it)), sub: [escHtml(vaultCatName(vaultItemCat(it))), homeAdded(it.createdAt), it.seen ? '' : 'pas encore vue'].filter(Boolean).join(', ')
     }));
     return homeHead('Reels Vault', "switchView('vault')", [homeN(all.length, 'vidéo'), unseen ? `${formatFCFA(unseen)} à voir` : '', inbox ? `${formatFCFA(inbox)} à trier` : ''].filter(Boolean).join(', ')) + `<div class="hm-list">${rows.join('')}</div>`;
 }
@@ -236,14 +253,14 @@ function homeTools() {
     const tool = (view, icon, name, sub, click) => homeShown(view) ? homeRow({ k: view, cls: 'tool', click: click || `switchView('${view}')`, lead: `<span class="material-icons-outlined">${icon}</span>`, main: name, sub }) : '';
     const last = list => list.reduce((a, b) => ((b.t || 0) > (a.t || 0) ? b : a), {});
 
-    const docs = Object.values(FX.docs || {}), doc = last(docs.map(d => ({ t: d.updatedAt })));
+    const docs = Object.values(FX.docs || {}).filter(Boolean), doc = last(docs.map(d => ({ t: d.updatedAt })));
     const factures = !fxLoaded ? wait : docs.length ? `${homeN(docs.length, 'facture Word', 'factures Word')}${doc.t ? `, dernière mise à jour ${homeWhen(doc.t)}` : ''}` : 'Aucune facture importée';
 
-    const projects = Object.values(ST.projects || {}), prompts = Object.keys(ST.prompts || {}).length, proj = last(projects.map(p => ({ t: p.at, name: p.name })));
+    const projects = Object.values(ST.projects || {}).filter(Boolean), prompts = Object.keys(ST.prompts || {}).length, proj = last(projects.map(p => ({ t: p.at, name: p.name })));
     const studio = !stLoaded && !projects.length && !prompts ? wait : [projects.length ? homeN(projects.length, 'projet') + (proj.name ? `, dernier : ${escHtml(proj.name)}` : '') : 'Aucun projet vidéo', prompts ? homeN(prompts, 'prompt enregistré', 'prompts enregistrés') : ''].filter(Boolean).join('. ');
 
     const mq = MQ_LIST, one = mq && mq[0];
-    const maquettes = !mq ? wait : one ? `${homeN(mq.length, 'maquette')}, dernière : ${escHtml(one.name || 'Sans nom')} (${homeN(one.screens || 0, 'écran')}), ${homeWhen(one.updatedAt)}` : 'Aucune maquette';
+    const maquettes = !mq ? wait : one ? [`${homeN(mq.length, 'maquette')}, dernière : ${escHtml(one.name || 'Sans nom')} (${homeN(one.screens || 0, 'écran')})`, homeWhen(one.updatedAt)].filter(Boolean).join(', ') : 'Aucune maquette';
 
     let hub = null;
     try { hub = JSON.parse(localStorage.getItem('hubIaResume')); } catch (e) { hub = null; }
@@ -260,7 +277,7 @@ function homeEnglish() {
     let me = null;
     try { const s = JSON.parse(localStorage.getItem('f90-state-v1')); if (s && s.startDate) me = { startDate: s.startDate, updatedAt: s.updatedAt || 0, streak: homeEnglishStreak(s) }; } catch (e) { me = null; }
     if (homeFluent && homeFluent.startDate && (!me || homeFluent.updatedAt > me.updatedAt)) me = homeFluent;
-    if (!me) return 'Ton programme d’anglais de 90 jours';
+    if (!me || !HOME_DAY.test(me.startDate)) return 'Ton programme d’anglais de 90 jours';
     const n = -homeGap(me.startDate) + 1;
     if (n < 1) return `Ton programme commence ${homeDate(me.startDate)}`;
     if (n > 90) return 'Programme de 90 jours terminé';
@@ -289,7 +306,7 @@ const HOME_BLOCKS = [['homeSubs', () => homeShown('subscriptions'), homeSubs], [
     ['homeHealth', () => homeShown('calendar'), homeHealth], ['homeNotes', () => homeShown('notes'), homeNotes], ['homeVault', () => homeShown('vault'), homeVault],
     ['homeTools', () => ['factures', 'studio', 'maquettes', 'hub', 'fluent'].some(homeShown), homeTools]];
 function renderHomeDetails() {
-    try { homeSet('homeFigures', homeFigures()); } catch (e) { console.warn('Accueil', 'chiffres', e); }
+    homeSet('homeFigures', homeFigures());
     document.getElementById('homeFigures').hidden = !homeLast.homeFigures;
     for (const [id, shown, html] of HOME_BLOCKS) {
         const el = document.getElementById(id), on = shown();
