@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0b0b0b">
+<title>Maquettes</title>
+<link rel="icon" type="image/png" href="../icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="css/maquettes.css">
+</head>
+<body>
+<main id="home" aria-label="Mes maquettes"></main>
+
+<section id="app" hidden aria-label="Maquette ouverte">
+  <header id="bar"></header>
+  <div class="work">
+    <aside id="left" aria-label="Pages et calques"></aside>
+    <div id="stage">
+      <canvas id="cv" tabindex="0" aria-label="Plan de travail"></canvas>
+      <div id="pins"></div>
+      <textarea id="type" spellcheck="false" aria-label="Texte"></textarea>
+      <div id="hint" hidden></div>
+      <button id="goto" class="chip" hidden></button>
+      <button id="zoom" class="chip" aria-label="Zoom"></button>
+    </div>
+    <aside id="right" aria-label="Réglages de la sélection"></aside>
+  </div>
+  <nav id="dock" aria-label="Outils"></nav>
+</section>
+
+<section id="play" hidden aria-label="Aperçu"></section>
+<div id="shade" hidden></div>
+<div id="pop" role="dialog" hidden></div>
+<div id="toasts" role="status" aria-live="polite"></div>
+<div id="busy" hidden><span></span>Un instant…</div>
+<input type="file" id="pickImages" accept="image/*" multiple hidden>
+<input type="file" id="pickFile" accept=".maquette,.json,application/json" hidden>
+
+<script src="js/base.js"></script>
+<script src="js/icons.js"></script>
+<script src="js/cloud.js"></script>
+<script src="js/assets.js"></script>
+<script src="js/shapes.js"></script>
+<script src="js/render.js"></script>
+<script src="js/editor.js"></script>
+<script src="js/props.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/export.js"></script>
+<script src="js/play.js"></script>
+<script src="js/home.js"></script>
+</body>
+</html>

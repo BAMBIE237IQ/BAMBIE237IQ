@@ -31,6 +31,7 @@ function setupListeners() {
     document.getElementById('modalInput').addEventListener('keydown',e=>{if(e.key==='Enter')confirmModal();if(e.key==='Escape')closeModal();});
     document.addEventListener('keydown',e=>{
         if(e.key==='Escape'){closeModal();hideCtx();}
+        if(S.currentView==='maquettes'||S.currentView==='hub')return;   // ces onglets ont leur propre « Annuler »
         if((e.ctrlKey||e.metaKey)&&e.key==='z'&&!e.shiftKey){e.preventDefault();if(undoStack.length){redoStack.push(JSON.stringify({habits:S.habits,data:S.data,moods:S.moods,transactions:S.transactions,finAccounts:S.finAccounts,blurAmounts:S.blurAmounts}));const p=JSON.parse(undoStack.pop());S.habits=p.habits;S.data=p.data;S.moods=p.moods;S.transactions=p.transactions||{};S.finAccounts=p.finAccounts||{cash:0,bank:0,mobile:0};S.blurAmounts=p.blurAmounts||false;save();updateBlurState();renderAll();toast('Annulé ↩');}}
         if((e.ctrlKey||e.metaKey)&&(e.key==='y'||(e.key==='z'&&e.shiftKey))){e.preventDefault();if(redoStack.length){undoStack.push(JSON.stringify({habits:S.habits,data:S.data,moods:S.moods,transactions:S.transactions,finAccounts:S.finAccounts,blurAmounts:S.blurAmounts}));const n=JSON.parse(redoStack.pop());S.habits=n.habits;S.data=n.data;S.moods=n.moods;S.transactions=n.transactions||{};S.finAccounts=n.finAccounts||{cash:0,bank:0,mobile:0};S.blurAmounts=n.blurAmounts||false;save();updateBlurState();renderAll();toast('Rétabli ↪');}}
     });

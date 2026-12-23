@@ -16,7 +16,8 @@ function switchView(v) {
     document.querySelectorAll('.more-list button').forEach(b => b.classList.toggle('active', b.dataset.view === v));
 
     S.currentView = v;
-    document.body.classList.toggle('hub-full', v === 'hub');
+    document.body.classList.toggle('hub-full', v === 'hub' || v === 'maquettes');
+    if (v !== 'maquettes') document.body.classList.remove('mq-full');
     if (v === 'finance') S.activeLedger = 'dashboard';
     else if (v === 'finance2') S.activeLedger = 'finance2';
     
@@ -48,6 +49,7 @@ function switchView(v) {
     }
     
     renderAll();
+    if (v === 'maquettes' && typeof mqFocus === 'function') mqFocus();
 }
 
 function changeWeek(dir) { S.weekStart.setDate(S.weekStart.getDate()+dir*7); renderAll(); }

@@ -200,6 +200,6 @@ async function testNotification() {
 }
 
 // Ouverture depuis une notification (#abonnements) ou un message du service worker
-function openViewFromHash() { if (location.hash === '#abonnements') switchView('subscriptions'); }
+function openViewFromHash() { if (location.hash === '#abonnements') switchView('subscriptions'); else if (location.hash.startsWith('#maquettes')) switchView('maquettes'); }
 window.addEventListener('hashchange', openViewFromHash);
 if (navigator.serviceWorker) navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.view) switchView(e.data.view); });
