@@ -36,6 +36,7 @@
     <link rel="stylesheet" href="css/subs-pc.css">
     <link rel="stylesheet" href="css/hub-ia.css">
     <link rel="stylesheet" href="css/journal.css">
+    <link rel="stylesheet" href="css/home.css">
     <link rel="stylesheet" href="css/maquettes.css">
 </head>
 <body>
@@ -152,42 +153,55 @@
     <div class="main-content">
         <!-- ===== TODAY VIEW ===== -->
         <div id="todayView" class="view active">
-            <header class="today-head today-hero">
-                <div class="today-title">
-                    <span class="today-date" id="todayDateLabel"></span>
-                    <h1>Bonjour Handy</h1>
+            <header class="dj-head hm-head">
+                <div>
+                    <h1 class="dj-title">Bonjour Handy<span class="fly-slot"></span></h1>
+                    <p class="hm-date today-date"></p>
                 </div>
-                <div class="today-actions desk-only">
-                    <button class="icon-btn" onclick="shiftTodayDate(-1)" aria-label="Jour précédent"><span class="material-icons-outlined">chevron_left</span></button>
-                    <button class="btn" onclick="setTodayDate(new Date())">Aujourd’hui</button>
-                    <button class="icon-btn" onclick="shiftTodayDate(1)" aria-label="Jour suivant"><span class="material-icons-outlined">chevron_right</span></button>
-                    <button class="btn-primary" onclick="openQuickAdd()"><span class="material-icons-outlined">add</span> Ajouter</button>
+                <div class="dj-day hm-day-pick">
+                    <button class="dj-btn" id="todayBack" onclick="setTodayDate(new Date())" hidden>Aujourd’hui</button>
+                    <button class="dj-arrow" onclick="shiftTodayDate(-1)" aria-label="Jour précédent"><span class="material-icons-outlined">chevron_left</span></button>
+                    <label class="dj-date">
+                        <span class="today-date"></span>
+                        <input type="date" id="todayDate" aria-label="Choisir un jour" onclick="try{this.showPicker()}catch(e){}" onchange="pickTodayDate(this.value)">
+                    </label>
+                    <button class="dj-arrow" onclick="shiftTodayDate(1)" aria-label="Jour suivant"><span class="material-icons-outlined">chevron_right</span></button>
+                    <button class="dj-btn main" onclick="openQuickAdd()">Nouvelle transaction</button>
                 </div>
-                <div class="online-chip mob-only" id="onlineChip" role="button" tabindex="0" onclick="openSecurity()"><span class="sync-dot"></span><span id="onlineChipLabel">Connexion…</span></div>
+                <div class="online-chip hm-online" id="onlineChip" role="button" tabindex="0" onclick="openSecurity()"><span class="sync-dot"></span><span id="onlineChipLabel">Connexion…</span></div>
             </header>
-            <section class="today-summary" id="todaySummary" aria-label="Résumé de tous les onglets"></section>
-            <section class="today-ring mob-only" id="todayRing"></section>
-            <div class="today-strip mob-only" id="todayStrip"></div>
-            <div class="today-grid">
-                <section class="t-card">
-                    <div class="t-card-head">
-                        <h2 id="todayHabitsTitle">Habitudes du jour</h2>
-                        <div class="t-week-head desk-only" id="todayWeekHead"></div>
-                    </div>
-                    <div class="desk-only" id="todayHabitsDesk"></div>
-                    <div class="mob-only" id="todayHabitsMob"></div>
+
+            <div class="hm-strip" id="todayStrip" role="group" aria-label="Jour affiché"></div>
+
+            <!-- Le jour : ce sur quoi on agit -->
+            <div class="hm-day">
+                <section class="dj-card hm-habits" aria-label="Habitudes du jour">
+                    <div class="hm-ring" id="todayRing"></div>
+                    <div class="hm-habit-list" id="todayHabits"></div>
                 </section>
-                <div class="today-side">
-                    <section class="t-card">
-                        <h2>Journal de bord</h2>
-                        <form class="t-task-form" onsubmit="addTodayTask(event)">
-                            <label for="todayTaskInput" class="sr-only">Nouvelle tâche</label>
-                            <input id="todayTaskInput" placeholder="Ajouter une tâche…" autocomplete="off">
-                            <button type="submit" class="icon-btn primary" aria-label="Ajouter la tâche"><span class="material-icons-outlined">add</span></button>
-                        </form>
-                        <div id="todayTasks"></div>
-                    </section>
-                    <section class="t-card" id="todayWeightCard"></section>
+                <section class="dj-card" aria-label="Tâches du jour">
+                    <div class="dj-card-head"><h2>Tâches du jour</h2><span class="dj-note" id="todayTaskCount"></span></div>
+                    <form class="dj-add" onsubmit="addTodayTask(event)">
+                        <label for="todayTaskInput" class="sr-only">Nouvelle tâche</label>
+                        <input type="text" id="todayTaskInput" placeholder="Ajouter une tâche" autocomplete="off">
+                        <button type="submit" class="dj-btn">Ajouter</button>
+                    </form>
+                    <div id="todayTasks"></div>
+                </section>
+            </div>
+
+            <!-- Les autres onglets : un chiffre chacun, puis leur détail (js/home.js) -->
+            <section class="hm-figs" id="homeFigures" aria-label="Les chiffres de tes onglets"></section>
+            <div class="hm-cols">
+                <div class="hm-col">
+                    <section class="dj-card" id="homeSubs" style="--o:1"></section>
+                    <section class="dj-card" id="homeHealth" style="--o:3"></section>
+                    <section class="dj-card" id="homeTools" style="--o:6"></section>
+                </div>
+                <div class="hm-col">
+                    <section class="dj-card" id="homeMoves" style="--o:2"></section>
+                    <section class="dj-card" id="homeNotes" style="--o:4"></section>
+                    <section class="dj-card" id="homeVault" style="--o:5"></section>
                 </div>
             </div>
         </div>
@@ -199,6 +213,7 @@
                 <div class="period-label" id="weekLabel">Semaine du 21 Juillet<br><span class="period-sublabel" id="weekSub">2025</span></div>
                 <button class="period-nav" onclick="changeWeek(1)"><span class="material-icons-outlined">chevron_right</span></button>
                 <button class="btn" onclick="goToCurrentWeek()" style="margin-left:8px"><span class="material-icons-outlined">today</span> Aujourd'hui</button>
+                <span class="fly-slot"></span>
             </div>
 
             <!-- Stats Row -->
@@ -245,6 +260,7 @@
                 <div class="period-label" id="monthLabel">Juillet<br><span class="period-sublabel" id="monthSub">2025</span></div>
                 <button class="period-nav" onclick="changeMonth(1)"><span class="material-icons-outlined">chevron_right</span></button>
                 <button class="btn" onclick="goToCurrentMonth()" style="margin-left:8px"><span class="material-icons-outlined">today</span> Aujourd'hui</button>
+                <span class="fly-slot"></span>
             </div>
 
             <!-- Stats Row -->
@@ -321,6 +337,7 @@
                 <div class="period-label" id="finMonthLabel">Juillet<br><span class="period-sublabel" id="finMonthSub">2025</span></div>
                 <button class="period-nav" onclick="changeFinMonth(1)"><span class="material-icons-outlined">chevron_right</span></button>
                 <button class="btn" onclick="goToCurrentFinMonth()" style="margin-left:8px"><span class="material-icons-outlined">today</span> Aujourd'hui</button>
+                <span class="fly-slot"></span>
             </div>
 
             <!-- Stats Row -->
@@ -410,7 +427,7 @@
     <!-- ===== SUBSCRIPTIONS VIEW ===== -->
     <div id="subscriptionsView" class="view">
         <div class="section-header">
-            <h2 class="section-title"><span class="material-icons-outlined">subscriptions</span> Mes Abonnements</h2>
+            <h2 class="section-title"><span class="material-icons-outlined">subscriptions</span> Mes Abonnements<span class="fly-slot"></span></h2>
             <div class="section-actions">
                 <button class="btn ca-btn" onclick="openSubSettings()" title="Classement des clients, export"><span class="material-icons-outlined">settings</span> Paramètres</button>
                 <button class="btn ca-btn" onclick="openCAPanel()"><span class="material-icons-outlined">bar_chart</span> CA du mois</button>
@@ -786,6 +803,7 @@
     <script src="js/ui.js"></script>
     <script src="js/finance.js"></script>
     <script src="js/subscriptions.js"></script>
+    <script src="js/home.js"></script>
     <script src="js/today.js"></script>
     <script src="js/notifications.js"></script>
     <script src="js/ca.js"></script>

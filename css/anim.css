@@ -68,18 +68,14 @@ body.sheet-open .main-content { transform: scale(.965); filter: brightness(.7); 
 @keyframes shine-sweep { 0% { left: 130%; } 45%, 100% { left: -70%; } }
 
 /* ----- Emoji flottant dans chaque onglet (change chaque jour) ----- */
-.view.has-fly { position: relative; }
 .money-fly { display: inline-block; position: relative; pointer-events: none; }
 .money-fly .mf-emoji { position: absolute; inset: 0; display: grid; place-items: center; font-size: calc(var(--mf-size) * .82); line-height: 1; font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; animation: money-pose 6s ease-in-out infinite; transform-origin: 50% 60%; }
 .money-fly .mf-shadow { position: absolute; left: 22%; right: 22%; bottom: -6%; height: 8%; border-radius: 50%; background: rgba(0, 0, 0, .28); filter: blur(2px); animation: money-shadow 6s ease-in-out infinite; }
-.page-fly { --mf-size: 60px; position: absolute; z-index: 2; top: -4px; right: 12px; width: 60px; height: 60px; }
-/* Placement par onglet : à côté du titre quand la droite est occupée par des boutons */
-#subscriptionsView .page-fly, #fitnessView .page-fly, #calendarView .page-fly { right: auto; left: 210px; top: -14px; }
-@media (max-width: 768px) {
-    .page-fly { --mf-size: 48px; width: 48px; height: 48px; }
-    #todayView .page-fly { top: 34px; right: 8px; }
-    #subscriptionsView .page-fly, #fitnessView .page-fly, #calendarView .page-fly { left: auto; right: 10px; top: -10px; }
-}
+/* Dans la ligne du titre : l'emoji a sa propre place, rien ne passe dessus ni dessous */
+.fly-slot { display: inline-flex; flex: none; }
+.period-selector > .fly-slot { margin-left: auto; }
+.page-fly { --mf-size: 44px; width: 44px; height: 44px; margin: -6px 0; }
+@media (max-width: 768px) { .page-fly { --mf-size: 36px; width: 36px; height: 36px; } }
 @keyframes money-pose {
     0%, 100% { transform: translateY(0) rotate(0); }
     22% { transform: translateY(-7px) rotate(-7deg); }

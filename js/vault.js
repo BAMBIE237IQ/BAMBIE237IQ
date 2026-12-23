@@ -207,6 +207,7 @@ function attachVaultSync() {
         vaultFlush();
         vaultMetaSweep();
         if (S.currentView === 'vault') renderVault();
+        homeTouch();
         if (vaultSheetId) renderVaultSheet();
         if (document.getElementById('vaultAiOverlay')?.classList.contains('active')) renderVaultAi();
         if (document.getElementById('vaultAccOverlay')?.classList.contains('active') && typeof renderVaultAccounts === 'function') renderVaultAccounts();

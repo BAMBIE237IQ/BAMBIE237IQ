@@ -50,8 +50,9 @@ function placeFloatingEmojis() {
     for (const [id, list] of Object.entries(VIEW_EMOJI)) {
         const view = document.getElementById(id);
         if (!view || view.querySelector('.page-fly')) continue;
-        view.classList.add('has-fly');
-        view.insertAdjacentHTML('afterbegin', `<span class="money-fly page-fly" aria-hidden="true"><span class="mf-emoji">${emojiOfToday(list)}</span><span class="mf-shadow"></span></span>`);
+        // À côté du titre, dans une place réservée : il ne peut plus passer sur un bouton ni sous un bloc.
+        const slot = view.querySelector('.fly-slot');
+        if (slot) slot.insertAdjacentHTML('afterbegin', `<span class="money-fly page-fly" aria-hidden="true"><span class="mf-emoji">${emojiOfToday(list)}</span><span class="mf-shadow"></span></span>`);
     }
 }
 

@@ -76,6 +76,7 @@ function attachNotesSync() {
 // Si l'éditeur montre une note modifiée ailleurs, on la recharge (sauf si on est en train d'écrire dedans)
 function nbRefresh() {
     if (S.currentView === 'notes') renderNotesList();
+    homeTouch();
     if (nbOpenId) {
         const n = NB.notes[nbOpenId];
         if (!n || n.purged) { closeNote(); return; }

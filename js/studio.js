@@ -6,6 +6,7 @@
 // Projets, prompts, clés API : Firebase « studio » (privé), donc les mêmes sur téléphone et PC.
 
 let ST = { keys: {}, prompts: {}, projects: {} };
+let stLoaded = false;             // les projets du compte sont-ils arrivés ? (l'accueil affiche « Chargement… » avant)
 let stRef = null, stTab = 'projects', stOpenId = null, stPanel = 'scenes', stSelSub = null, stT = 0, stPlay = null, stRec = null;
 const ST_MEDIA = {}, stBlobs = {}, stUrls = {}, stImgs = {}, stBufs = {}, stEnv = {}, stPeaksC = {};
 let stMediaLoaded = false, stAC = null, stRefSel = new Set(), stSaveTimer = null, stExportCancel = null;
@@ -38,9 +39,11 @@ function attachStudioSync() {
         const d = snap.val() || {};
         const editing = stOpenId && ST.projects[stOpenId];
         ST = { keys: d.keys || {}, prompts: d.prompts || {}, projects: d.projects || {} };
+        stLoaded = true;
         if (editing && stSaveTimer) ST.projects[stOpenId] = editing;   // ne pas écraser ce que tu es en train de modifier
         try { localStorage.setItem('handy-studio', JSON.stringify(ST)); } catch (e) {}
         if (S.currentView === 'studio' && !stPlay && !document.querySelector('#studioView :focus')) renderStudio();
+        homeTouch();
     }, err => console.warn('Studio', err && err.code));
 }
 

@@ -38,7 +38,7 @@ function watchOverlay(ov) {
 }
 
 // ----- Apparition des cartes quand un onglet s'ouvre -----
-const RISE_SELECTOR = '.today-head, .today-summary > *, .stats-row > *, .period-selector, .section-header, .card, .chart-card, .sub-tabs, .dj-head, .dj-tabs, .dj-card';
+const RISE_SELECTOR = '.stats-row > *, .period-selector, .section-header, .card, .chart-card, .sub-tabs, .dj-head, .dj-tabs, .hm-figs, .dj-card';
 function enterView(view) {
     if (REDUCE_MOTION.matches || !view) return;
     let i = 0;
@@ -63,7 +63,7 @@ function watchViews() {
 }
 
 // ----- Chiffres qui défilent (montants, totaux…) -----
-const COUNT_SELECTOR = '.stat-value, .kpi-value, .sum-value';
+const COUNT_SELECTOR = '.stat-value';
 const lastCounts = new WeakMap();
 function animateCount(el) {
     const node = [...el.childNodes].find(n => n.nodeType === 3 && /\d/.test(n.textContent));

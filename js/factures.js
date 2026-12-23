@@ -51,6 +51,7 @@ function attachFacturesSync() {
         FX = { settings: d.settings || {}, docs: d.docs || {}, models: d.models || {} };
         fxLoaded = true;
         if (S.currentView === 'factures') renderFactures();
+        homeTouch();
     }, err => console.warn('Factures', err && err.code));
 }
 

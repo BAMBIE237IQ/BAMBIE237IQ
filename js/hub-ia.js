@@ -39,12 +39,23 @@ function renderHubIA(hash) {
         f.title = 'Hub Projets IA';
         f.allow = 'clipboard-read; clipboard-write; fullscreen; microphone';
         f.src = HUB_PAGE + (hash ? '#' + hash : '');
+        f.addEventListener('load', hubRemember);
         box.appendChild(f);
     } else if (hash) {
         try { f.contentWindow.location.hash = hash; } catch (e) { f.src = HUB_PAGE + '#' + hash; }
     }
     requestAnimationFrame(hubFit);
     setTimeout(hubFit, 250);
+}
+
+/** Le Hub répond : on garde le nombre de projets sur cet appareil, l'accueil l'affiche. Hub éteint : rien ne change. */
+function hubRemember() {
+    try {
+        hubFrame().contentWindow.fetch('/projects').then(r => r.json()).then(d => {
+            const n = (d.projects || []).filter(p => !p.is_self_app).length;
+            if (n) localStorage.setItem('hubIaResume', JSON.stringify({ n, at: Date.now() }));
+        }).catch(() => {});
+    } catch (e) { /* cadre pas encore prêt */ }
 }
 
 // Raccourcis (menu, palette…) : ouvrir le Hub directement sur une partie précise

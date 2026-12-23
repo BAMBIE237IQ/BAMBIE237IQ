@@ -73,5 +73,22 @@ function openMaquette(id) {
     app.back(); app.open(id);
 }
 
+/** Liste des maquettes (très légère : noms, dates, nombre d'écrans), lue pour l'accueil. null = pas encore lue. */
+let MQ_LIST = null;
+function attachMaquettesList() {
+    firebase.database().ref('maquettes/index').on('value', snap => {
+        MQ_LIST = Object.entries(snap.val() || {}).filter(([, m]) => m && !m.trashed).map(([id, m]) => ({ id, ...m })).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+        homeTouch();
+    }, err => console.warn('Maquettes', err && err.code));
+}
+setTimeout(() => {
+    if (typeof firebase === 'undefined' || !firebase.apps.length || !firebase.auth) return;
+    let on = false;
+    firebase.auth().onAuthStateChanged(u => {
+        if (u && !on) { on = true; attachMaquettesList(); attachHomeEnglish(); }
+        homeTouch();
+    });
+}, 0);
+
 window.addEventListener('resize', () => { const app = mqApp(); if (S.currentView === 'maquettes') mqFull(app && app.busy()); });
 window.addEventListener('orientationchange', () => setTimeout(mqFit, 300));
