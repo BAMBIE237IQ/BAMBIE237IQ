@@ -23,7 +23,7 @@
     background: var(--bg-card); border: 1px solid var(--border);
     display: flex; align-items: center; gap: 10px;
 }
-.sync-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent-teal); flex-shrink: 0; }
+.sync-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent-green); flex-shrink: 0; }
 .offline .sync-dot { background: var(--accent-red); }
 .sync-text { display: flex; flex-direction: column; min-width: 0; }
 .sync-text strong { font-size: 13px; font-weight: 600; }

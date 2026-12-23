@@ -29,6 +29,7 @@ function initAuth() {
         updateAuthUI();
         homeTouch();
         if (user) {
+            showSyncState({ denied: false });
             // Reconnu automatiquement : on referme la fenêtre de connexion si elle s'était ouverte trop tôt
             if (authDeniedEarly) closeSecurity();
             authDeniedEarly = false;
@@ -75,8 +76,7 @@ function authError(e) {
 // Base verrouillée et pas connecté : on propose la connexion au lieu d'afficher des données vides
 function onSyncDenied(err) {
     if (!err || !/permission/i.test(err.code || err.message || '')) return;
-    document.querySelectorAll('.sync-status, .online-chip').forEach(el => el.classList.add('offline'));
-    const l = document.getElementById('syncLabel'); if (l) l.textContent = 'Connexion requise';
+    showSyncState({ denied: true });
     if (currentUser) return;
     if (!authKnown) { authDeniedEarly = true; return; }   // Google n'a pas encore répondu : pas de fenêtre pour rien
     openSecurity();

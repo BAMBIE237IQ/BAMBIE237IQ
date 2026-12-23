@@ -113,16 +113,20 @@ function addTodayTask(e) {
     save(); renderAll();
 }
 // ==================== SYNC STATUS ====================
+// Un seul endroit décide de ce que dit la pastille : hors ligne, connexion demandée, ou à jour.
+const syncState = { online: null, denied: false };
+function showSyncState(change) {
+    Object.assign(syncState, change);
+    const { online, denied } = syncState;
+    if (online === null && !denied) return;                       // rien de sûr encore : « Connexion… » reste affiché
+    const [pc, sub, tel] = online === false ? ['Hors ligne', 'Données locales affichées', 'Hors ligne']
+        : denied ? ['Connexion requise', 'Connecte-toi à Google', 'Se connecter'] : ['Synchronisé', 'PC et mobile à jour', 'En ligne'];
+    document.querySelectorAll('.sync-status, .online-chip').forEach(el => el.classList.toggle('offline', online === false || denied));
+    for (const [id, text] of [['syncLabel', pc], ['syncSub', sub], ['onlineChipLabel', tel]]) { const el = document.getElementById(id); if (el) el.textContent = text; }
+}
 function initSyncIndicator() {
-    const apply = (online) => {
-        document.querySelectorAll('.sync-status, .online-chip').forEach(el => el.classList.toggle('offline', !online));
-        const l = document.getElementById('syncLabel'), s = document.getElementById('syncSub'), c = document.getElementById('onlineChipLabel');
-        if (l) l.textContent = online ? 'Synchronisé' : 'Hors ligne';
-        if (s) s.textContent = online ? 'PC et mobile à jour' : 'Données locales affichées';
-        if (c) c.textContent = online ? 'En ligne' : 'Hors ligne';
-    };
-    try { firebase.database().ref('.info/connected').on('value', snap => apply(snap.val() === true)); }
-    catch (e) { apply(false); }
+    try { firebase.database().ref('.info/connected').on('value', snap => showSyncState({ online: snap.val() === true })); }
+    catch (e) { showSyncState({ online: false }); }
 }
 
 // ==================== QUICK ADD (FAB) ====================
