@@ -39,7 +39,9 @@ const Play = (() => {
       });
       R.scale = old;
     };
-    page.elements.filter(e => e.link && ids.has(e.id) && !e.hidden).forEach(e => { const r = R.bounds(e, page), t = Store.findFrame(e.link), z = document.createElement('button'); if (!t) return; z.className = 'hz'; z.setAttribute('aria-label', 'Aller à ' + elName(t.el)); z.style.cssText = `left:${(r.x - b.x) * k}px;top:${(r.y - b.y) * k}px;width:${r.w * k}px;height:${r.h * k}px`; z.onclick = ev => { ev.stopPropagation(); show(e.link); }; pgBox.append(z); });
+    const zone = (x, y, w, h, to) => { const t = Store.findFrame(to), z = document.createElement('button'); if (!t) return; z.className = 'hz'; z.setAttribute('aria-label', 'Aller à ' + elName(t.el)); z.style.cssText = `left:${x * k}px;top:${y * k}px;width:${w * k}px;height:${h * k}px`; z.onclick = ev => { ev.stopPropagation(); show(to); }; pgBox.append(z); };
+    const r1 = el.hotsW ? b.w / el.hotsW : 1; (el.hots || []).forEach(([x, y, w, h, to]) => zone(x * r1, y * r1, w * r1, h * r1, to));      // capture cliquable : zones mesurées sur la vraie page
+    page.elements.filter(e => e.link && ids.has(e.id) && !e.hidden).forEach(e => { const r = R.bounds(e, page); zone(r.x - b.x, r.y - b.y, r.w, r.h, e.link); });
     pgBox.onclick = () => { pgBox.classList.add('flash'); setTimeout(() => pgBox.classList.remove('flash'), 500); };
     sc.replaceChildren(pgBox); sc.scrollTop = 0; paint();
     Assets.ensure(Exp.assetsOf(page, ids).concat(el.assetId || [])).then(paint);

@@ -27,10 +27,11 @@ const Ed = (() => {
   }
   const toWorld = (sx, sy) => { const v = view(); return { x: (sx - v.x) / v.zoom, y: (sy - v.y) / v.zoom }; };
   const toScreen = (wx, wy) => { const v = view(); return { x: wx * v.zoom + v.x, y: wy * v.zoom + v.y }; };
+  const ZMIN = 0.006;                                                    // une très grande carte doit tenir en entier sur un téléphone
   function moved() { E.dirty = true; UI.updateZoom(view().zoom); if (E.editingId) placeEditor(); }
   function zoomAt(sx, sy, factor) {
     E.anim = null;
-    const v = view(), z = clamp(v.zoom * factor, 0.02, 16);
+    const v = view(), z = clamp(v.zoom * factor, ZMIN, 16);
     v.x = sx - (sx - v.x) * (z / v.zoom); v.y = sy - (sy - v.y) * (z / v.zoom); v.zoom = z;
     moved();
   }
@@ -39,9 +40,9 @@ const Ed = (() => {
   function aim(b, { read = false, max = 2 } = {}) {
     if (!b || !E.W) return { x: E.W / 2, y: E.H / 2, zoom: 1 };
     const px = E.W < 640 ? 16 : 56, py = E.W < 640 ? 44 : 64, w = Math.max(b.w, 1), h = Math.max(b.h, 1);
-    let z = clamp(Math.min((E.W - px * 2) / w, (E.H - py * 2) / h), 0.02, max);
+    let z = clamp(Math.min((E.W - px * 2) / w, (E.H - py * 2) / h), ZMIN, max);
     if (read && h / w > (E.H - py) / (E.W - px * 2) * 1.05) {
-      const zr = clamp(Math.min((E.W - px * 2) / w, E.W < 640 ? 3 : 1), 0.02, max);
+      const zr = clamp(Math.min((E.W - px * 2) / w, E.W < 640 ? 3 : 1), ZMIN, max);
       if (zr > z * 1.15) { z = zr; return { zoom: z, x: E.W / 2 - (b.x + b.w / 2) * z, y: py - b.y * z }; }
     }
     return { zoom: z, x: E.W / 2 - (b.x + b.w / 2) * z, y: E.H / 2 - (b.y + b.h / 2) * z };
@@ -98,13 +99,22 @@ const Ed = (() => {
     for (let i = list.length - 1; i >= 0; i--) {
       const el = list[i];
       if (el.type !== 'frame' || el.hidden) continue;
-      const p = toScreen(el.x, el.y), w = el.w * z, big = el.section ? 30 : LAB;
-      if (w < 36) continue;
+      const p = toScreen(el.x, el.y), w = labelRoom(el, z), big = el.section ? 30 : LAB;
+      if (!w) continue;
       if (s.x >= p.x - 2 && s.x <= p.x + Math.min(w, labelWidth(el) + 16) && s.y >= p.y - big - 4 && s.y <= p.y + 2) return el;
     }
     return null;
   }
-  const labelFont = el => (el.section ? '700 16px ' : '600 12px ') + R.fontCss(FONT);
+  /** Largeur (à l'écran) qu'un nom peut occuper. 0 = pas de nom : de très loin, seuls les noms des zones restent lisibles. */
+  function labelRoom(el, z) {
+    const w = el.w * z;
+    if (!el.section) return w >= 64 || E.sel.includes(el.id) || E.hoverId === el.id ? Math.max(w, E.sel.includes(el.id) || E.hoverId === el.id ? 160 : 0) : 0;
+    if (w < 24) return 0;
+    let room = 900;                                                      // une zone étroite garde son nom entier tant que la zone d'à côté n'est pas gênée
+    els().forEach(o => { if (o !== el && o.type === 'frame' && o.section && !o.hidden && o.x > el.x && Math.abs(o.y - el.y) * z < 30) room = Math.min(room, (o.x - el.x) * z - 12); });
+    return Math.max(w, room);
+  }
+  const labelFont = el => (el.section ? (view().zoom < 0.028 ? '700 13px ' : '700 16px ') : '600 12px ') + R.fontCss(FONT);
   function labelWidth(el) { E.ctx.save(); E.ctx.setTransform(1, 0, 0, 1, 0, 0); E.ctx.font = labelFont(el); const w = E.ctx.measureText(elName(el)).width; E.ctx.restore(); return w; }
 
   /* ---------------- Démarrage ---------------- */
@@ -205,13 +215,13 @@ const Ed = (() => {
     ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
     pg.elements.forEach(el => {
       if (el.type !== 'frame' || el.hidden) return;
-      const p = toScreen(el.x, el.y), w = el.w * z;
-      if (w < 36 || p.x > E.W || p.x + w < 0 || p.y < -20 || p.y > E.H + 30) return;
+      const p = toScreen(el.x, el.y), w = labelRoom(el, z);
+      if (!w || p.x > E.W || p.x + w < 0 || p.y < -20 || p.y > E.H + 30) return;
       ctx.font = labelFont(el);
       ctx.fillStyle = E.sel.includes(el.id) || E.hoverId === el.id ? (dark ? '#7FB2FF' : '#1D63D8') : el.section ? (dark ? '#FFFFFF' : '#16181D') : dark ? '#C9CDD6' : '#4B515C';
       let t = elName(el);
       if (ctx.measureText(t).width > w) { while (t.length > 1 && ctx.measureText(t + '…').width > w) t = t.slice(0, -1); t = t.trim() + '…'; }
-      ctx.fillText(t, p.x, p.y - (el.section ? 10 : 7));
+      ctx.fillText(t, p.x, p.y - (el.section ? (z < 0.028 ? 6 : 10) : 7));
     });
     if (E.hoverId && !E.sel.includes(E.hoverId) && !E.drag) { const h = byId(E.hoverId); if (h) outline(ctx, h, BLUE, 1.5); }
     [E.connTo, E.dropTo].forEach(id => { const t = id && byId(id); if (t) outline(ctx, t, BLUE, 3); });
@@ -442,7 +452,7 @@ const Ed = (() => {
     const d = E.drag;
     if (d && d.kind === 'pinch') {
       if (fingers.size < 2) return;
-      const [a, b] = [...fingers.values()], v = view(), mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2, z = clamp(d.z0 * Math.hypot(a.x - b.x, a.y - b.y) / d.d0, 0.02, 16);
+      const [a, b] = [...fingers.values()], v = view(), mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2, z = clamp(d.z0 * Math.hypot(a.x - b.x, a.y - b.y) / d.d0, ZMIN, 16);
       v.x = mx - (d.mx - d.vx) * (z / d.z0); v.y = my - (d.my - d.vy) * (z / d.z0); v.zoom = z;
       moved(); return;
     }
@@ -715,7 +725,7 @@ const Ed = (() => {
     // pavé tactile : deux doigts déplacent le plan ; molette de souris : zoom (le pincement arrive avec Ctrl)
     if (t - wheel.t > 250) wheel.pad = !e.ctrlKey && (dx !== 0 || Math.abs(dy) < 50);
     wheel.t = t; E.anim = null;
-    if (e.ctrlKey) zoomAt(s.x, s.y, Math.exp(-clamp(dy, -60, 60) * 0.01));
+    if (e.ctrlKey) zoomAt(s.x, s.y, Math.exp(-(Math.abs(dy) < 50 ? dy * 0.01 : clamp(dy, -120, 120) * 0.0022)));
     else if (e.shiftKey && !wheel.pad) { const v = view(); v.x -= dy || dx; moved(); }
     else if (wheel.pad) { const v = view(); v.x -= dx; v.y -= dy; moved(); }
     else zoomAt(s.x, s.y, Math.exp(-dy * 0.0016));
@@ -919,7 +929,7 @@ const Ed = (() => {
     return el;
   }
   /** Nouvel écran : à droite du dernier, sur la même ligne. */
-  function addScreen(w, h, over = {}, device) {
+  function addScreen(w, h, over = {}, device, quiet) {
     const pg = page(), hosts = pg.elements.filter(e => R.holds(e) && !e.section && !e.hidden), el = makeElement(device ? 'device' : 'frame', device ? { device, ...over } : { w, h, ...over });
     el.name = over.name || nextName(device ? 'Appareil' : 'Écran');
     const ref = selected().find(e => R.holds(e) && !e.section) || hosts[hosts.length - 1];
@@ -930,8 +940,8 @@ const Ed = (() => {
       el.x = Math.round(x); el.y = Math.round(b.y);
     } else { const c = toWorld(E.W / 2, E.H / 2); el.x = Math.round(c.x - el.w / 2); el.y = Math.round(c.y - el.h / 2); }
     if (!device) E.screen = [el.name, w, h];
-    pg.elements.push(el); Store.commit('add'); setTool('select'); setSel([el.id]);
-    goto(aim(R.bounds(el, pg), { max: 1 }));
+    pg.elements.push(el); if (!quiet) Store.commit('add'); setTool('select'); setSel([el.id]);
+    if (!quiet) goto(aim(R.bounds(el, pg), { max: 1 }));
     return el;
   }
   async function importImages(files, at, host) {
@@ -957,8 +967,9 @@ const Ed = (() => {
   async function imagesAsScreens(files) {
     const list = [...files].filter(f => f && f.type && f.type.startsWith('image/')); if (!list.length) return;
     UI.busy(true);
-    for (const f of list) { try { const im = await Assets.add(f), k = im.w > 900 && im.h > im.w ? 393 / im.w : im.w > 2000 ? 1440 / im.w : 1; addScreen(Math.round(im.w * k), Math.round(im.h * k), { assetId: im.id, name: f.name.replace(/\.[^.]+$/, '').slice(0, 60) }); } catch (e) { UI.toast('Image illisible : ' + f.name); } }
-    UI.busy(false); if (list.length > 1) fitView();
+    for (const f of list) { try { const im = await Assets.add(f), k = im.w >= 640 && im.h > im.w * 1.5 ? 393 / im.w : im.w > 2000 ? 1440 / im.w : 1;      // capture de téléphone : ramenée à sa vraie largeur
+      addScreen(Math.round(im.w * k), Math.round(im.h * k), { assetId: im.id, name: f.name.replace(/\.[^.]+$/, '').slice(0, 60) }, null, true); } catch (e) { UI.toast('Image illisible : ' + f.name); } }
+    UI.busy(false); Store.commit('add'); if (list.length > 1) fitView(); else zoomSel();      // un seul « annuler » pour tout l'import
   }
   function initDrop(host) {
     const has = (e, t) => e.dataTransfer && [...e.dataTransfer.types].includes(t);

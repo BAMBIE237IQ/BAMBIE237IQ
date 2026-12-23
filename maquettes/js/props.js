@@ -30,12 +30,12 @@ const Props = (() => {
     const head = `<div class="ps">${one ? `<input class="f" data-k="name" data-name value="${esc(one.name)}" placeholder="${esc(elName(one))}" aria-label="Nom">` : `<h3>${list.length} éléments</h3>`}
       <div class="acts">${act('dup', 'duplicate', 'Dupliquer')}${act('front', 'front', 'Mettre devant')}${act('back', 'behind', 'Mettre derrière')}${act('lock', lock ? 'lock' : 'unlock', lock ? 'Déverrouiller' : 'Verrouiller', lock)}${act('hide', 'eyeOff', 'Masquer')}${act('del', 'trash', 'Supprimer')}</div>
       ${one && R.holds(one) && !one.section ? `<div class="g2"><button class="b" data-act="zoom">${ic('focus')}Zoomer</button><button class="b" data-act="play">${ic('play')}Voir</button></div>` : ''}</div>`;
-    if (lock) return head + box('', '<p class="soft">Verrouillé : il ne peut pas bouger par erreur. Le cadenas le libère.</p>' + (one && one.type === 'frame' ? '' : ''));
+    if (lock) return head + box('', '<p class="soft">Verrouillé : il ne peut pas bouger par erreur. Le cadenas le libère.</p>' + (one && one.hots ? '<p class="soft">Cette capture est cliquable : touche Voir, puis ses boutons.</p>' : ''));
     const line = e => e.type === 'line' || e.type === 'connector';
     let out = head;
 
     if (one && !line(one)) out += box('Position et taille', `<div class="g2">${num(list, 'x', 'X', { say: 'Position horizontale' })}${num(list, 'y', 'Y', { say: 'Position verticale' })}${num(list, 'w', 'L', { min: 1, say: 'Largeur' })}${t === 'text' ? num(list, 'rotation', '°', { say: 'Rotation' }) : num(list, 'h', 'H', { min: 1, say: 'Hauteur' })}${t !== 'text' && t !== 'frame' ? num(list, 'rotation', '°', { say: 'Rotation' }) : ''}${t === 'rect' || t === 'image' || (t === 'frame' && !one.section) || (t === 'text' && !R.isTransparent(one.bg)) ? num(list, 'radius', 'R', { min: 0, say: 'Arrondi des coins' }) : ''}</div>`);
-    if (list.length > 1 || (one && !line(one))) out += box(list.length > 1 ? 'Aligner' : 'Aligner dans l’écran', `<div class="acts">${act('al-left', 'alignL', 'Aligner à gauche')}${act('al-centerH', 'alignCH', 'Centrer en largeur')}${act('al-right', 'alignR', 'Aligner à droite')}${act('al-top', 'alignT', 'Aligner en haut')}${act('al-middle', 'alignCV', 'Centrer en hauteur')}${act('al-bottom', 'alignB', 'Aligner en bas')}${list.length > 2 ? act('al-distH', 'distH', 'Même espace en largeur') + act('al-distV', 'distV', 'Même espace en hauteur') : ''}${list.length > 1 ? act('group', 'group', 'Grouper') : ''}${all(e => e.groupId) ? act('ungroup', 'blocks', 'Défaire le groupe') : ''}${list.filter(R.holds).length > 1 ? act('tidy', 'tidy', 'Ranger les écrans') : ''}</div>`);
+    if (list.length > 1 || (one && !line(one) && inScreen(one))) out += box(list.length > 1 ? 'Aligner' : 'Aligner dans l’écran', `<div class="acts">${act('al-left', 'alignL', 'Aligner à gauche')}${act('al-centerH', 'alignCH', 'Centrer en largeur')}${act('al-right', 'alignR', 'Aligner à droite')}${act('al-top', 'alignT', 'Aligner en haut')}${act('al-middle', 'alignCV', 'Centrer en hauteur')}${act('al-bottom', 'alignB', 'Aligner en bas')}${list.length > 2 ? act('al-distH', 'distH', 'Même espace en largeur') + act('al-distV', 'distV', 'Même espace en hauteur') : ''}${list.length > 1 ? act('group', 'group', 'Grouper') : ''}${all(e => e.groupId) ? act('ungroup', 'blocks', 'Défaire le groupe') : ''}${list.filter(R.holds).length > 1 ? act('tidy', 'tidy', 'Ranger les écrans') : ''}</div>`);
 
     if (t === 'frame') {
       const cur = SCREENS.flatMap(g => g.items).find(i => i[1] === one.w && i[2] === one.h);
@@ -54,6 +54,7 @@ const Props = (() => {
     out += box('', range(list, 'opacity', 'Opacité', 0, 1, 0.01, '%'));
     return out;
   }
+  const inScreen = e => !!R.parents(Store.page()).get(e.id);
   const linkName = id => { if (!id) return 'Ne fait rien'; const f = Store.findFrame(id); return f ? 'Va à « ' + esc(elName(f.el)) + ' »' : 'Ne fait rien'; };
 
   function widget(el, l) {

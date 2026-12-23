@@ -228,6 +228,7 @@ const Store = (() => {
     els.forEach(e => {
       if (e.type === 'connector') { if (e.fromId) e.fromId = map[e.fromId] || null; if (e.toId) e.toId = map[e.toId] || null; }
       if (e.link && map[e.link]) e.link = map[e.link];
+      if (e.hots) e.hots.forEach(z => { if (map[z[4]]) z[4] = map[z[4]]; });
     });
     return els;
   }

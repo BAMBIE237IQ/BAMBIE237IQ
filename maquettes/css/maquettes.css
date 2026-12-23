@@ -89,6 +89,7 @@ input[type=number]::-webkit-inner-spin-button { display: none; }
 .pin { position: absolute; left: 0; top: 0; min-width: 28px; height: 28px; margin: -28px 0 0 0; padding: 0 6px; pointer-events: auto; background: var(--brand); color: #fff; font-weight: 700; font-size: 13px; border-radius: 6px 6px 6px 0; border: 2px solid #fff; display: grid; place-items: center; }
 .pin::after { content: ''; position: absolute; inset: -10px; }
 .pin.done { background: #4b515c; }
+#pins.far .pin { min-width: 14px; height: 14px; margin-top: -14px; padding: 0; font-size: 0; border-radius: 4px 4px 4px 0; }
 
 /* ---------- Pages et calques ---------- */
 .ph { display: flex; align-items: center; justify-content: space-between; padding: 12px 8px 4px 16px; font-weight: 700; font-size: 14px; }
@@ -196,7 +197,7 @@ kbd { font: inherit; font-size: 13px; color: var(--tx); background: var(--p3); b
   #shade { background: rgba(0,0,0,.5); }
   #pop, #pop.big { left: 0 !important; right: 0; top: auto !important; bottom: 0; width: auto; max-height: 76%; border-radius: 10px 10px 0 0; }
   #pop.top { top: 0 !important; bottom: auto; border-radius: 0 0 10px 10px; padding-top: var(--sat); }
-  #pop.light { max-height: 52%; }
+  #pop.light { max-height: 52%; } #pop.low { max-height: 58%; }
   #pop .pt { padding: 8px 8px 4px 16px; } #pop .pt h2 { font-size: 18px; }
   #pop .pb { padding: 4px 8px calc(16px + var(--sab)); }
   #pop .ps { padding: 16px 8px; }

@@ -26,7 +26,7 @@ const UI = (() => {
   function pop({ title = '', html = '', anchor, at, big, top, light, wire, back, onClose, name }) {
     const p = $('#pop'), wasBack = back; closePop(true);
     U.popBack = wasBack || null; U.popClose = onClose || null; U.sheet = name || 'pop';
-    p.className = (big ? 'big ' : '') + (top && phone() ? 'top ' : '') + (light ? 'light' : '');
+    p.className = (big ? 'big ' : '') + (top && phone() ? 'top ' : '') + (light ? 'light ' : '') + (name === 'props' ? 'low' : '');
     p.innerHTML = `${title ? `<div class="pt"><h2>${esc(title)}</h2><button class="ic" data-x aria-label="Fermer">${ic('close', 18)}</button></div>` : ''}<div class="pb">${html}</div>`;
     p.setAttribute('aria-label', title || 'Menu');
     p.hidden = false; $('#shade').hidden = false;
@@ -267,6 +267,7 @@ const UI = (() => {
   function placeComments() {
     const pg = Store.page(), box = $('#pins'), sig = pg.id + pg.comments.map(c => c.id + (c.done ? 1 : 0)).join();
     if (sig !== pinSig) { pinSig = sig; box.innerHTML = pg.comments.map((c, i) => `<button class="pin${c.done ? ' done' : ''}" data-cm="${c.id}" aria-label="Commentaire ${i + 1}">${i + 1}</button>`).join(''); }
+    box.classList.toggle('far', Ed.view().zoom < 0.03);                 // vue de très loin : de simples points, les écrans restent visibles
     pg.comments.forEach((c, i) => { const n = box.children[i]; if (!n) return; const p = Ed.toScreen(c.x, c.y), out = p.x < -40 || p.y < -10 || p.x > Ed.E.W + 40 || p.y > Ed.E.H + 60; n.style.transform = `translate(${p.x}px,${p.y}px)`; n.style.visibility = out ? 'hidden' : 'visible'; });
   }
   function where(c) { const pg = Store.page(); let best = null; pg.elements.forEach(e => { if (!R.holds(e) || e.section) return; const s = R.inner(e); if (c.x >= s.x && c.x <= s.x + s.w && c.y >= s.y && c.y <= s.y + s.h && (!best || s.w * s.h < best.a)) best = { e, a: s.w * s.h }; }); return best ? esc(elName(best.e)) : 'Sur le plan'; }

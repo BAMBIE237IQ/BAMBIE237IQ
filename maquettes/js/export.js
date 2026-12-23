@@ -16,11 +16,13 @@ const Exp = (() => {
     if (bg) { x.fillStyle = bg; x.fillRect(0, 0, c.width, c.height); }
     x.imageSmoothingQuality = 'high'; x.setTransform(k, 0, 0, k, -b.x * k, -b.y * k);
     const old = R.scale;
-    // les grandes images par petits paquets : la mémoire ne déborde pas
-    const list = pg.elements.filter(e => !only || only.has(e.id)), withImg = list.filter(e => e.assetId), big = withImg.length > 12;
-    if (!big) await Assets.ensure(withImg.map(e => e.assetId)); else await Promise.all(withImg.map(e => Assets.load(e.assetId, 't')));
-    R.scale = k; R.drawPage(x, pg, { only, zones: false }); R.scale = old;
-    if (names) pg.elements.forEach(e => { if (e.type !== 'frame' || e.hidden) return; const s = clamp(e.w * 0.045, 18, 44) * (e.section ? 1.4 : 1); x.font = `700 ${s}px ${R.fontCss(FONT)}`; x.textBaseline = 'alphabetic'; x.fillStyle = R.luminance(bg || '#FFFFFF') < 0.5 ? '#FFFFFF' : '#16181D'; let t = elName(e); while (t.length > 2 && x.measureText(t).width > e.w) t = t.slice(0, -2) + '…'; x.fillText(t, e.x, e.y - s * 0.6); });
+    const list = pg.elements.filter(e => !only || only.has(e.id)), withImg = list.filter(e => e.assetId), paint = o => { R.scale = k; R.drawPage(x, pg, { only: o, zones: false }); R.scale = old; };
+    if (withImg.length <= 12) { await Assets.ensure(withImg.map(e => e.assetId)); paint(only); }
+    else for (const e of list) {                                          // grande carte : une image à la fois, la mémoire ne déborde pas et tout reste net
+      if (e.assetId) { await Assets.load(e.assetId, 't'); if (e.w * k > 340) await Assets.load(e.assetId, 'f'); }
+      paint(new Set([e.id]));
+    }
+    if (names) pg.elements.forEach(e => { if (e.type !== 'frame' || e.hidden) return; const s = e.section ? clamp(b.w * 0.009, 26, 200) : clamp(e.w * 0.045, 18, 44); x.font = `700 ${s}px ${R.fontCss(FONT)}`; x.textBaseline = 'alphabetic'; x.fillStyle = R.luminance(bg || '#FFFFFF') < 0.5 ? '#FFFFFF' : '#16181D'; let t = elName(e); while (t.length > 2 && x.measureText(t).width > e.w) t = t.slice(0, -2) + '…'; x.fillText(t, e.x, e.y - s * 0.6); });
     return c;
   }
   const toBlob = (c, type = 'image/png', q) => new Promise((ok, no) => c.toBlob(b => (b ? ok(b) : no(new Error('Image trop grande'))), type, q));
