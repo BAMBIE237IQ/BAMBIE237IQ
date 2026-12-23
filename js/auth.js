@@ -27,6 +27,7 @@ function initAuth() {
         currentUser = user;
         authKnown = true;
         updateAuthUI();
+        homeTouch();
         if (user) {
             // Reconnu automatiquement : on referme la fenêtre de connexion si elle s'était ouverte trop tôt
             if (authDeniedEarly) closeSecurity();

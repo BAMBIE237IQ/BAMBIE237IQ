@@ -7,6 +7,14 @@ function localDateStr(d = new Date()) { return `${d.getFullYear()}-${String(d.ge
 function escHtml(s) { const d=document.createElement('div'); d.textContent=s; return d.innerHTML; }
 function escAttr(s) { return escHtml(s).replace(/"/g, "&quot;"); }
 
+/** Page entièrement chargée (Firebase démarre dans le tout dernier script, main.js). Un simple setTimeout(0)
+ *  pouvait passer avant lui quand Internet est lent : l'onglet ne se branchait alors jamais au compte. */
+function whenReady(fn) { if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', fn); else fn(); }
+/** Appelle fn dès que le compte Google est reconnu, et à chaque nouvelle connexion. */
+function whenSignedIn(fn) {
+    whenReady(() => { if (typeof firebase !== 'undefined' && firebase.apps && firebase.apps.length && firebase.auth) firebase.auth().onAuthStateChanged(u => { if (u) fn(u); }); });
+}
+
 function setWeekStartFromDate(d) {
     const day = d.getDay();
     const diff = d.getDate() - day; // Sunday start

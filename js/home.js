@@ -274,8 +274,7 @@ function homeEnglishStreak(s) {
     while (localDateStr(d) >= s.startDate && ok(localDateStr(d))) { c++; d.setDate(d.getDate() - 1); }
     return c;
 }
-function attachHomeEnglish() {
-    const u = firebase.auth().currentUser; if (!u) return;
+whenSignedIn(u => {
     const ref = firebase.database().ref('fluent90/' + u.uid);
     Promise.all([ref.child('meta').once('value'), ref.child('status').orderByKey().limitToLast(1).once('value')]).then(([m, s]) => {
         const meta = m.val(); if (!meta || !meta.startDate) return;
@@ -283,14 +282,14 @@ function attachHomeEnglish() {
         homeFluent = { startDate: meta.startDate, updatedAt: meta.updatedAt || 0, streak: day && homeGap(day) >= -1 ? (st.streak || 0) : 0 };
         homeTouch();
     }).catch(() => {});
-}
+});
 
 // ---------- Affichage ----------
 const HOME_BLOCKS = [['homeSubs', () => homeShown('subscriptions'), homeSubs], ['homeMoves', () => homeShown('finance') || homeShown('finance2'), homeMoves],
     ['homeHealth', () => homeShown('calendar'), homeHealth], ['homeNotes', () => homeShown('notes'), homeNotes], ['homeVault', () => homeShown('vault'), homeVault],
     ['homeTools', () => ['factures', 'studio', 'maquettes', 'hub', 'fluent'].some(homeShown), homeTools]];
 function renderHomeDetails() {
-    homeSet('homeFigures', homeFigures());
+    try { homeSet('homeFigures', homeFigures()); } catch (e) { console.warn('Accueil', 'chiffres', e); }
     document.getElementById('homeFigures').hidden = !homeLast.homeFigures;
     for (const [id, shown, html] of HOME_BLOCKS) {
         const el = document.getElementById(id), on = shown();

@@ -925,5 +925,5 @@ function stLoadFonts() {
         if (e.key === 'Escape' && pk && pk.classList.contains('active')) { pk.classList.remove('active'); return; }
         if (e.key === ' ' && stOpenId && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) { e.preventDefault(); stTogglePlay(); }
     });
-    setTimeout(() => { if (typeof firebase !== 'undefined' && firebase.apps && firebase.apps.length && firebase.auth) firebase.auth().onAuthStateChanged(u => { if (u) attachStudioSync(); }); }, 0);
+    whenSignedIn(() => attachStudioSync());
 })();

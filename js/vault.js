@@ -1058,13 +1058,9 @@ vaultWideMq.addEventListener && vaultWideMq.addEventListener('change', () => {
     try { const h = localStorage.getItem('handy-vault-help'); if (h !== '0') vaultHelpToggle(true); } catch (e) {}
     window.addEventListener('online', vaultFlush);
     vaultPreviewInput();
-    // Après main.js (Firebase est démarré par init()) : le vault suit la connexion Google, comme les notes
-    setTimeout(() => {
-        if (typeof firebase !== 'undefined' && firebase.apps && firebase.apps.length && firebase.auth) {
-            firebase.auth().onAuthStateChanged(u => { if (u) { attachVaultSync(); vaultFlush(); } });
-        }
-        vaultHandleShare();
-    }, 0);
+    // Le vault suit la connexion Google, comme les notes
+    whenSignedIn(() => { attachVaultSync(); vaultFlush(); });
+    whenReady(() => vaultHandleShare());
 })();
 
 // Le lecteur TikTok / Instagram / YouTube se lance à l'ouverture et prend le clavier pour lui :

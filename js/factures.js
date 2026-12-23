@@ -674,9 +674,5 @@ async function fxSaveSettings() {
         else if (document.getElementById('fxPreviewOverlay')?.classList.contains('active')) fxClosePreview();
         else if (document.getElementById('fxSettingsOverlay')?.classList.contains('active')) fxCloseSettings();
     });
-    setTimeout(() => {
-        if (typeof firebase !== 'undefined' && firebase.apps && firebase.apps.length && firebase.auth) {
-            firebase.auth().onAuthStateChanged(u => { if (u) attachFacturesSync(); });
-        }
-    }, 0);
+    whenSignedIn(() => attachFacturesSync());
 })();
