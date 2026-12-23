@@ -9,6 +9,8 @@ const Exp = (() => {
   function inside(frame, pg) { const par = R.parents(pg), ids = new Set([frame.id]); pg.elements.forEach(e => { let p = par.get(e.id); while (p) { if (p === frame) { ids.add(e.id); break; } p = par.get(p.id); } }); return ids; }
   const assetsOf = (pg, only) => pg.elements.filter(e => e.assetId && (!only || only.has(e.id))).map(e => e.assetId);
 
+  /** Place pour le nom d'une zone : jusqu'à la zone voisine à droite, sinon jusqu'au bord de l'image. */
+  const roomFor = (z, pg, b) => Math.min(b.x + b.w, ...pg.elements.filter(o => o !== z && o.section && !o.hidden && o.x > z.x && o.y < z.y + 60 && o.y + o.h > z.y).map(o => o.x - 60)) - z.x;
   async function canvasOf(pg, b, k, { only = null, bg = null, names = false } = {}) {
     k = Math.min(k, SIDE / b.w, SIDE / b.h, Math.sqrt(MAX / (b.w * b.h)));
     const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(b.w * k)); c.height = Math.max(1, Math.round(b.h * k));
@@ -22,7 +24,7 @@ const Exp = (() => {
       if (e.assetId) { await Assets.load(e.assetId, 't'); if (e.w * k > 340) await Assets.load(e.assetId, 'f'); }
       paint(new Set([e.id]));
     }
-    if (names) pg.elements.forEach(e => { if (e.type !== 'frame' || e.hidden) return; const s = e.section ? clamp(b.w * 0.009, 26, 200) : clamp(e.w * 0.045, 18, 44); x.font = `700 ${s}px ${R.fontCss(FONT)}`; x.textBaseline = 'alphabetic'; x.fillStyle = R.luminance(bg || '#FFFFFF') < 0.5 ? '#FFFFFF' : '#16181D'; let t = elName(e); while (t.length > 2 && x.measureText(t).width > e.w) t = t.slice(0, -2) + '…'; x.fillText(t, e.x, e.y - s * 0.6); });
+    if (names) pg.elements.forEach(e => { if (e.type !== 'frame' || e.hidden) return; const s = e.section ? clamp(b.w * 0.009, 26, 200) : clamp(e.w * 0.045, 18, 44); x.font = `700 ${s}px ${R.fontCss(FONT)}`; x.textBaseline = 'alphabetic'; x.fillStyle = R.luminance(bg || '#FFFFFF') < 0.5 ? '#FFFFFF' : '#16181D'; const room = e.section ? roomFor(e, pg, b) : e.w; let t = elName(e); while (t.length > 2 && x.measureText(t).width > room) t = t.slice(0, -2) + '…'; x.fillText(t, e.x, e.y - s * 0.6); });
     return c;
   }
   const toBlob = (c, type = 'image/png', q) => new Promise((ok, no) => c.toBlob(b => (b ? ok(b) : no(new Error('Image trop grande'))), type, q));
