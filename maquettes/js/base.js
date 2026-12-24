@@ -146,6 +146,7 @@ const Store = (() => {
   }
   function normalize(p) {
     p.assets = p.assets || {};
+    p.tools = p.tools || [];              // « Outils utilisés » : { kind, name, use }
     p.settings = Object.assign({ snap: true, grid: false }, p.settings || {});
     if (!p.pages || !p.pages.length) p.pages = [newPage('Page 1')];
     p.pages.forEach(pg => { pg.elements = pg.elements || []; pg.comments = pg.comments || []; pg.bg = pg.bg || '#E9EBEF'; });

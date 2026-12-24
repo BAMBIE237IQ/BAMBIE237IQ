@@ -154,6 +154,10 @@ input[type=range]::-moz-range-track { height: 4px; border-radius: 2px; backgroun
 .mi .mini { width: 36px; height: 48px; border-radius: 4px; background: #e9ebef; flex: none; }
 .ml { height: 1px; background: var(--line); margin: 8px; }
 .mh { padding: 12px 8px 4px; font-size: 13px; font-weight: 600; color: var(--t2); }
+.tr { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; padding: 8px 0 8px 8px; }
+.tr b { font-size: 14px; font-weight: 600; }
+.tr p, .tn { color: var(--t2); font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
+.tn { padding: 8px; }
 .sws { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; }
 .sws button { height: 32px; display: grid; place-items: center; border-radius: 6px; } .sws button:hover { background: var(--p3); }
 .sws i { width: 24px; height: 24px; } .sws .on i { outline: 2px solid #fff; outline-offset: 2px; }

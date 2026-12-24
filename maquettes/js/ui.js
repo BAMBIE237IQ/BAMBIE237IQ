@@ -70,7 +70,7 @@ const UI = (() => {
       <input class="nm" id="docName" value="${esc(p.name)}" aria-label="Nom de la maquette" autocomplete="off" spellcheck="false">
       ${w ? '' : `<span class="st" id="state"></span><div class="tools" role="toolbar" aria-label="Outils">${TOOLS.map(t => (t ? `<button class="ic" data-t="${t[0]}" title="${t[2]}${t[3] ? ' (' + t[3] + ')' : ''}" aria-label="${t[2]}">${ic(t[1])}</button>` : '<span class="sep"></span>')).join('')}</div>`}
       <button class="ic" data-b="undo" aria-label="Annuler" title="Annuler (Ctrl Z)">${ic('undo')}</button><button class="ic" data-b="redo" aria-label="Rétablir" title="Rétablir (Ctrl Y)">${ic('redo')}</button>
-      ${w ? `<button class="ic" data-b="more" aria-label="Plus">${ic('dots')}</button>` : `<button class="ic" data-b="help" aria-label="Aide" title="Aide">${ic('help')}</button><button class="b" data-b="export">Exporter</button><button class="b main" data-b="play">${ic('play', 16)}Voir</button>`}`;
+      ${w ? `<button class="ic" data-b="more" aria-label="Plus">${ic('dots')}</button>` : `<button class="ic" data-b="help" aria-label="Aide" title="Aide">${ic('help')}</button><button class="b" data-b="tools">Outils utilisés</button><button class="b" data-b="export">Exporter</button><button class="b main" data-b="play">${ic('play', 16)}Voir</button>`}`;
     const n = $('#docName');
     n.onchange = () => { p.name = n.value.trim() || 'Sans nom'; n.value = p.name; Store.touch(); };
     n.onkeydown = e => { if (e.key === 'Enter') n.blur(); };
@@ -78,12 +78,27 @@ const UI = (() => {
     state(); marks();
   }
   function barAct(a, b) {
-    ({ home: () => Home.back(), undo: Ed.undo, redo: Ed.redo, help: () => help(b), export: () => Exp.menu(b), play: () => Play.open(), more: () => more(b) })[a]();
+    ({ home: () => Home.back(), undo: Ed.undo, redo: Ed.redo, help: () => help(b), export: () => Exp.menu(b), play: () => Play.open(), more: () => more(b), tools: () => toolsSheet(b) })[a]();
   }
   function more(b) {
     menu({ title: Store.project.name, anchor: b }, [
-      ['play', 'play', 'Voir comme une vraie appli'], ['export', 'share', 'Exporter ou partager'], ['pages', 'pages', 'Pages et écrans'], ['cms', 'comment', `Commentaires (${Store.page().comments.filter(c => !c.done).length})`],
-      '-', ['paste', 'clipboard', 'Coller'], ['tidy', 'tidy', 'Ranger les écrans'], ['page', 'sliders', 'Réglages de la page'], ['help', 'help', 'Aide']], a => ({ play: () => Play.open(), export: () => Exp.menu(), pages: () => gotoSheet(), cms: commentsSheet, paste: () => Ed.pasteMenu(), tidy: Ed.tidy, page: () => openProps(true), help: () => help() })[a]());
+      ['play', 'play', 'Voir comme une vraie appli'], ['export', 'share', 'Exporter ou partager'], ['tools', 'blocks', `Outils utilisés (${Store.project.tools.length})`],['pages', 'pages', 'Pages et écrans'], ['cms', 'comment', `Commentaires (${Store.page().comments.filter(c => !c.done).length})`],
+      '-', ['paste', 'clipboard', 'Coller'], ['tidy', 'tidy', 'Ranger les écrans'], ['page', 'sliders', 'Réglages de la page'], ['help', 'help', 'Aide']], a => ({ play: () => Play.open(), export: () => Exp.menu(), pages: () => gotoSheet(), cms: commentsSheet, paste: () => Ed.pasteMenu(), tidy: Ed.tidy, page: () => openProps(true), help: () => help(), tools: () => toolsSheet() })[a]());
+  }
+  /** Ce qui a servi à faire cette maquette : rempli par Claude, complétable à la main. */
+  function toolsSheet(anchor) {
+    const list = Store.project.tools, KINDS = ['Skill', 'Plugin', 'Connecteur', 'Fichier', 'Lien'];
+    const groups = [...new Set([...KINDS, ...list.map(t => t.kind)])].map(k => {
+      const rows = list.map((t, i) => (t.kind !== k ? '' : `<div class="tr"><div><b>${esc(t.name)}</b><p>${esc(t.use)}</p></div><button class="ic" data-rm="${i}" aria-label="Retirer ${esc(t.name)}" title="Retirer">${ic('trash', 18)}</button></div>`)).join('');
+      return rows ? `<div class="mh">${esc(k)}</div>${rows}` : '';
+    }).join('');
+    pop({ title: 'Outils utilisés', anchor, big: true, html: `${groups || '<p class="tn">Rien n’est encore noté pour cette maquette.</p>'}
+      <div class="pad"><div class="mh">Ajouter un outil</div><select class="f" aria-label="Type">${KINDS.map(k => `<option>${k}</option>`).join('')}</select><input class="f" data-n aria-label="Nom" placeholder="Nom" maxlength="120"><input class="f" data-u aria-label="À quoi il a servi" placeholder="À quoi il a servi" maxlength="300"><button class="b" data-add>Ajouter</button></div>`,
+      wire(r) {
+        const done = () => { Store.touch(); toolsSheet(anchor); };
+        $$('[data-rm]', r).forEach(x => { x.onclick = () => { list.splice(+x.dataset.rm, 1); done(); }; });
+        $('[data-add]', r).onclick = () => { const name = $('[data-n]', r).value.trim(); if (!name) { toast('Écris le nom de l’outil.'); return; } list.push({ kind: $('select', r).value, name, use: $('[data-u]', r).value.trim() }); done(); };
+      } });
   }
   function state() {
     const s = Cloud.state, el = $('#state'); if (!el) return;
