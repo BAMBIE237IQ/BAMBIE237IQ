@@ -1,213 +1,310 @@
 <!doctype html>
-<html lang="fr">
+<html lang="fr" data-theme="clair">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Hub Projets IA</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
-  <link rel="stylesheet" href="assets/css/hub.css">
-  <meta name="theme-color" content="#0b0b0b">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23141923'/%3E%3Cpath d='M7 10h18M7 22h11' stroke='%23fff' stroke-width='3'/%3E%3Cpath d='M7 16h18' stroke='%23ffd93d' stroke-width='5'/%3E%3C/svg%3E">
+  <script src="assets/js/theme.js?v=30"></script>
+  <link rel="preload" href="assets/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="assets/css/hub.css?v=30">
+  <!-- Confort seulement : sans internet, js/md.js affiche les textes -->
+  <script async src="https://cdnjs.cloudflare.com/ajax/libs/marked/12.0.2/marked.min.js"></script>
+  <script async src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.1.6/purify.min.js"></script>
+  <script async src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
 </head>
 <body>
-  <!-- ======================= BARRE DU HAUT ======================= -->
-  <header class="topbar">
-    <div class="brand">
-      <span class="brand-logo">◆</span>
-      <span class="brand-name">Hub Projets IA</span>
-      <span class="brand-version">V2</span>
+  <a class="saut" href="#contenu">Aller au contenu</a>
+
+  <!-- ======================= MENU ======================= -->
+  <nav class="menu" aria-label="Menu du Hub">
+    <p class="menu-nom">Hub Projets IA</p>
+    <div class="menu-haut">
+      <button type="button" class="menu-lien" id="repBtn" title="Réponses (Alt+1)"><i data-ic="reponses"></i><span class="menu-mot">Réponses</span><small id="repCount"></small></button>
+      <button type="button" class="menu-lien" id="ideasBtn" title="Idées (Alt+2)"><i data-ic="idees"></i><span class="menu-mot">Idées</span><small id="ideasCount"></small></button>
+      <button type="button" class="menu-lien" id="appsBtn" title="Projets (Alt+3)"><i data-ic="projets"></i><span class="menu-mot">Projets</span><small id="appsCount"></small></button>
+      <button type="button" class="menu-lien" id="atelierBtn" title="Atelier : assistant, documents, code et navigateur (Alt+4)"><i data-ic="atelier"></i><span class="menu-mot">Atelier</span></button>
     </div>
-    <nav class="topbar-actions" aria-label="Raccourcis">
-      <button class="top-btn" id="openDocsBtn" title="Parcourir Docs_MD (Ctrl+D)"><span>📂</span> <span class="lbl">Docs_MD</span></button>
-      <button class="top-btn top-btn-reindex" id="reindexAllBtn" title="Tout ré-indexer : recopie tous les projets puis met à jour l'index de l'IA (Ctrl+Shift+I)"><span class="ico">⟳</span> <span class="lbl">Tout ré-indexer</span></button>
-      <button class="top-btn" id="syncBtn" title="Recopier tous les projets dans projets/ et Docs_MD/ (scripts/sync_et_extract_md.py)"><span class="ico">⇅</span> <span class="lbl">Copier les projets</span></button>
-      <button class="top-btn" id="openFolderBtn" title="Ouvrir le dossier du Hub dans l'Explorateur"><span>🗂</span> <span class="lbl">Dossier</span></button>
-      <button class="top-btn" id="shortcutsBtn" title="Raccourcis clavier (?)"><span>⌨</span> <span class="lbl">Raccourcis</span></button>
-      <button class="top-btn top-btn-accent" id="settingsBtn" title="Paramètres / Clés API (Ctrl+,)"><span>⚙</span> <span class="lbl">Paramètres / Clés API</span></button>
-    </nav>
-    <div class="topbar-status">
-      <span id="providerBadge" class="pill" title="Fournisseur LLM (LLM_PROVIDER dans .env)">…</span>
-      <span id="indexBadge" class="pill pill-muted" title="État de l'index">Index : …</span>
+    <div class="menu-bas">
+      <button type="button" class="menu-lien" id="settingsBtn" title="Réglages et clés API (Ctrl+,)"><i data-ic="reglages"></i><span class="menu-mot">Réglages</span></button>
+      <button type="button" class="menu-lien menu-grand" id="shortcutsBtn" title="Raccourcis clavier (?)"><i data-ic="clavier"></i><span class="menu-mot">Raccourcis</span></button>
+      <button type="button" class="menu-lien menu-grand" id="themeBtn"><i data-ic="lune"></i><span>Mode sombre</span></button>
     </div>
-  </header>
+  </nav>
 
-  <main class="workspace" id="workspace">
-    <!-- ======================= COLONNE GAUCHE : ASSISTANT / DOCS ======================= -->
-    <section class="pane pane-chat" id="paneChat" aria-label="Assistant IA">
-      <div class="pane-tabs" role="tablist">
-        <button class="pane-tab active" id="tabChat" role="tab" aria-selected="true">💬 Assistant</button>
-        <button class="pane-tab" id="tabDocs" role="tab" aria-selected="false">📂 Docs_MD <span class="tab-count" id="docsCount"></span></button>
-        <button class="pane-tab" id="tabCode" role="tab" aria-selected="false" title="Modifier le code avec sauvegarde datée (Ctrl+E)">✎ Code</button>
-      </div>
+  <main id="contenu" class="contenu">
 
-      <!-- ---------- Assistant ---------- -->
-      <div class="pane-body" id="chatBody">
-        <div class="chat-controls">
-          <label class="field">
-            <span class="field-label">Cible</span>
-            <select id="targetSelect"></select>
-          </label>
-          <div class="chat-actions">
-            <button id="reindexBtn" class="btn" title="Ré-indexer le code (seuls les fichiers modifiés sont ré-encodés)">
-              <span class="ico">⟳</span> Ré-indexer le code
-            </button>
-            <label class="switch" title="Ajoute 5 résultats web condensés au contexte (BRAVE_API_KEY)">
-              <input type="checkbox" id="braveToggle">
-              <span class="switch-track"><span class="switch-thumb"></span></span>
-              <span class="switch-label">Brave Search 🌐</span>
-            </label>
-            <button id="newChatBtn" class="btn btn-ghost" title="Nouvelle conversation (Ctrl+Alt+N)">＋ Nouveau</button>
-          </div>
-          <div class="quick-prompts" id="quickPrompts">
-            <button class="chip" data-target="__self__" data-prompt="Comment fonctionne ce Hub ? Explique l'architecture backend et frontend et le trajet d'une question.">Comment fonctionne ce Hub ?</button>
-            <button class="chip" data-prompt="Trouve un bug probable dans ce code et propose un correctif précis.">🐞 Trouver un bug</button>
-            <button class="chip" data-prompt="Quels fichiers dois-je modifier pour ajouter une nouvelle fonctionnalité ? Liste-les avec leur rôle.">Où modifier ?</button>
-            <button class="chip" data-prompt="Résume ce projet en 10 lignes : but, technologies, fichiers principaux, comment le lancer.">📝 Résumer le projet</button>
-            <button class="chip" data-prompt="Liste les failles de sécurité possibles (clés exposées, entrées non vérifiées, XSS) avec le fichier et la ligne.">🔒 Sécurité</button>
-            <button class="chip" data-prompt="Propose 5 améliorations concrètes de l'interface mobile de ce projet, avec le fichier CSS ou HTML à modifier.">📱 Améliorer le mobile</button>
-          </div>
-          <div class="index-progress" id="indexProgress" hidden>
-            <div class="index-progress-bar"><span id="indexProgressFill"></span></div>
-            <span id="indexProgressText">Indexation…</span>
-          </div>
-          <div class="index-progress" id="syncProgress" hidden>
-            <div class="index-progress-bar indeterminate"><span></span></div>
-            <span id="syncProgressText">Copie des projets…</span>
-          </div>
-        </div>
+    <!-- ======================= RÉPONSES ======================= -->
+    <section class="vue vue-reponses" id="repPanel" aria-labelledby="repTitre" hidden>
+      <div class="rep-defile" id="repDefile">
+        <div class="rep-gauche" id="repGauche">
+          <h1 id="repTitre"><label for="repQ">Que cherches-tu ?</label></h1>
+          <div class="rep-barre"><form class="rep-form" id="repForm" role="search">
+            <textarea id="repQ" rows="1" data-sans-micro placeholder="Quel est le prix de Ma Carte SPAR ?" aria-describedby="repAide" autocomplete="off" spellcheck="true"></textarea>
+            <button type="button" class="icon-btn" id="repVider" title="Effacer la question" aria-label="Effacer la question" hidden><i data-ic="fermer"></i></button>
+            <button type="button" class="icon-btn" id="repDicter" title="Dicter la question" aria-label="Dicter la question"><i data-ic="micro"></i></button>
+            <button type="submit" class="btn btn-primary" id="repChercher" aria-label="Chercher"><i data-ic="chercher"></i><span>Chercher</span></button>
+          </form></div>
+          <p class="rep-aide" id="repAide">Écris une question entière ou un seul mot. Les passages arrivent pendant que tu écris. Avec Entrée, l’IA les lit et te répond.</p>
 
-        <div class="messages" id="messages" aria-live="polite">
-          <div class="empty-state" id="emptyState">
-            <div class="empty-icon">◆</div>
-            <h2>Pose une question sur ton code</h2>
-            <p>Le Hub lit seulement les <strong>6 blocs</strong> les plus utiles de l'index local, puis interroge le modèle. Tu vois les fichiers lus et les tokens consommés sous chaque réponse.</p>
-          </div>
-        </div>
+          <div class="apps-warn rep-ancien" id="repAncien" role="status" hidden><i data-ic="alerte"></i><div><p>Le Hub a été mis à jour pendant qu’il tournait. Redémarre-le une fois pour pouvoir chercher dans tes textes.</p><button type="button" class="btn" id="repRedemarrer">Redémarrer le Hub</button></div></div>
+          <div class="rep-reponse" id="repReponse" aria-live="polite" hidden></div>
+          <p class="rep-compris" id="repCompris" hidden></p>
 
-        <footer class="composer">
-          <div class="token-gauge" id="tokenGauge" title="Tokens consommés dans cette conversation">
-            <div class="token-gauge-bar"><span id="tokenGaugeFill"></span></div>
-            <span class="token-gauge-text"><span id="tokenSession">0</span> tokens · <span id="tokenLast">—</span></span>
-          </div>
-          <form id="askForm" class="composer-form">
-            <textarea id="questionInput" rows="2" placeholder="Ta question…  (Entrée = envoyer · Maj+Entrée = nouvelle ligne)" required></textarea>
-            <button type="submit" id="sendBtn" class="btn btn-primary" title="Envoyer">Envoyer ➤</button>
-          </form>
-        </footer>
-      </div>
+          <div class="rep-mots" id="repMots" role="group" aria-label="Mots-clés les plus présents" hidden></div>
+          <div class="rep-index" id="repIndex" hidden></div>
+          <div class="rep-dernieres" id="repDernieres" hidden></div>
 
-      <!-- ---------- Docs_MD ---------- -->
-      <div class="pane-body" id="docsBody" hidden>
-        <div class="docs-toolbar">
-          <input type="text" id="docsFilter" placeholder="Filtrer les projets ou fichiers…" spellcheck="false">
-          <button class="btn" id="docsRefresh" title="Relire Docs_MD">⟳</button>
-          <button class="btn" id="docsOpenFolder" title="Ouvrir Docs_MD dans l'Explorateur">🗂 Ouvrir</button>
-        </div>
-        <div class="docs-split">
-          <div class="docs-list" id="docsList"><p class="muted docs-empty">Chargement…</p></div>
-          <div class="docs-viewer" id="docsViewer" hidden>
-            <div class="docs-viewer-head">
-              <button class="icon-btn" id="docsBack" title="Retour à la liste">←</button>
-              <span class="docs-viewer-title" id="docsViewerTitle"></span>
-              <button class="btn btn-sm" id="docsCopy" title="Copier tout le fichier">Copier</button>
-              <button class="btn btn-sm" id="docsAsk" title="Poser une question sur ce projet dans l'assistant">Demander à l'IA</button>
+          <div class="rep-entete">
+            <h2 id="repTitreListe">Réponses</h2>
+            <div class="rep-filtres">
+              <select id="repProjets" aria-label="Projet"></select>
+              <select id="repTypes" aria-label="Sujet"></select>
+              <select id="repSort" aria-label="Ordre"><option value="">Plus récentes</option><option value="ancien">Plus anciennes</option></select>
             </div>
-            <div class="docs-viewer-body md" id="docsViewerBody"></div>
           </div>
+          <p class="rep-motactif" id="repMotActif" hidden></p>
+          <div class="rep-liste" id="repList"></div>
+        </div>
+
+        <div class="rep-droite" id="repDroite">
+          <div class="rep-outils">
+            <button type="button" class="btn rep-retour" id="repBack"><i data-ic="gauche"></i>Retour à la liste</button>
+            <div class="rep-bar" id="repBar" hidden>
+              <button type="button" class="btn btn-ghost btn-sm" id="repPin"><i data-ic="epingle"></i>Épingler</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="repCopy"><i data-ic="copier"></i>Copier</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="repEditBtn"><i data-ic="modifier"></i>Modifier</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="repDelBtn"><i data-ic="supprimer"></i>Supprimer</button>
+            </div>
+          </div>
+          <article class="rep-article" id="repArticle" tabindex="-1"></article>
         </div>
       </div>
+    </section>
 
-      <!-- ---------- Code : modifier les vrais fichiers, sauvegarde datée à chaque enregistrement ---------- -->
-      <div class="pane-body" id="codeBody" hidden>
-        <div class="docs-toolbar code-toolbar">
-          <select id="codeProject" title="Projet"></select>
-          <input type="text" id="codeFilter" placeholder="Chercher un fichier…" spellcheck="false">
-          <button class="btn" id="codeGitBtn" title="Git : état, commit, pull, push">⎇ Git</button>
-          <button class="btn" id="codeHistAllBtn" title="Toutes les modifications de ce projet">🕘</button>
-        </div>
-        <div class="docs-split">
-          <div class="docs-list code-list" id="codeList"><p class="muted docs-empty">Choisis un projet.</p></div>
-          <div class="code-editor-wrap" id="codeEditorWrap" hidden>
-            <div class="docs-viewer-head">
-              <button class="icon-btn" id="codeBack" title="Retour à la liste">←</button>
-              <span class="docs-viewer-title" id="codeTitle"></span>
-              <span class="code-dirty" id="codeDirty" hidden>● non enregistré</span>
-              <button class="btn btn-sm" id="codeHistBtn" title="Sauvegardes de ce fichier">🕘 Historique</button>
-              <button class="btn btn-sm btn-primary" id="codeSaveBtn" title="Enregistrer (Ctrl+S) — une copie datée de l'ancienne version est gardée">Enregistrer</button>
-            </div>
-            <textarea id="codeEditor" class="code-editor" spellcheck="false" wrap="off" autocomplete="off" autocapitalize="off"></textarea>
-            <form class="code-ai" id="codeAiForm">
-              <input type="text" id="codeAiInput" placeholder="Demande une modification à l'IA : « ajoute un bouton… », « corrige le bug de… »" spellcheck="true">
-              <button class="btn btn-primary" id="codeAiBtn" type="submit">✨ Proposer</button>
+    <!-- ======================= IDÉES ======================= -->
+    <section class="vue vue-idees" id="ideasPanel" aria-labelledby="ideasTitre" hidden>
+      <div class="page">
+        <header class="page-tete">
+          <h1 id="ideasTitre">Idées</h1>
+          <label class="cherche"><i data-ic="chercher"></i><input type="search" id="ideasFilter" placeholder="Chercher dans les idées" aria-label="Chercher dans les idées" spellcheck="false"></label>
+        </header>
+        <div class="ideas-corps">
+          <div class="ideas-cats" id="ideasCats" role="group" aria-label="Catégories"></div>
+          <div class="ideas-fil">
+            <form class="idea-form" id="ideaForm">
+              <input type="text" id="ideaTitle" placeholder="Écris une nouvelle idée" aria-label="Titre de l’idée" maxlength="160">
+              <div class="idea-suite">
+                <textarea id="ideaText" rows="3" placeholder="Détails, si tu veux" aria-label="Détails de l’idée"></textarea>
+                <div class="rangee"><label class="etiquette">Rangée dans <select id="ideaCat"></select></label><button type="submit" class="btn btn-primary">Ajouter l’idée</button></div>
+              </div>
             </form>
+            <div class="ideas-liste" id="ideasList"></div>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- ======================= SÉPARATEUR ======================= -->
-    <div class="resizer" id="resizer" role="separator" aria-orientation="vertical" aria-label="Redimensionner (double-clic : taille par défaut)" tabindex="0"><span class="resizer-grip"></span></div>
-
-    <!-- ======================= COLONNE DROITE : NAVIGATEUR ======================= -->
-    <section class="pane pane-browser" id="paneBrowser" aria-label="Navigateur intégré">
-      <div class="browser-toolbar">
-        <div class="nav-buttons">
-          <button class="icon-btn" id="backBtn" title="Précédent">←</button>
-          <button class="icon-btn" id="fwdBtn" title="Suivant">→</button>
-          <button class="icon-btn" id="reloadBtn" title="Recharger">⟳</button>
+    <!-- ======================= PROJETS ======================= -->
+    <section class="vue vue-projets" id="appsPanel" aria-labelledby="appsTitre" hidden>
+      <div class="page">
+        <header class="page-tete">
+          <h1 id="appsTitre">Projets</h1>
+          <label class="cherche"><i data-ic="chercher"></i><input type="search" id="appsFilter" placeholder="Chercher un projet ou un lien" aria-label="Chercher un projet ou un lien" spellcheck="false"></label>
+          <button type="button" class="btn" id="hubRestartBtn" title="À faire après une mise à jour du Hub"><i data-ic="redemarrer"></i>Redémarrer le Hub</button>
+        </header>
+        <div class="apps-logs" id="appsLogsBox" hidden>
+          <div class="apps-logs-tete"><b id="appsLogsNom"></b><button type="button" class="icon-btn" id="appsLogsClose" title="Fermer le journal" aria-label="Fermer le journal"><i data-ic="fermer"></i></button></div>
+          <pre id="appsLogs"></pre>
         </div>
-        <form class="url-form" id="urlForm">
-          <input id="urlInput" type="text" spellcheck="false" autocomplete="off" placeholder="localhost:5173 ou https://…  (Ctrl+L)">
-        </form>
-        <button class="icon-btn" id="openExternalBtn" title="Ouvrir cette page dans un vrai onglet">↗</button>
-        <div class="mode-toggle" role="group" aria-label="Mode d'affichage">
-          <button class="seg" id="modeDesktop" data-mode="desktop">🖥 Bureau</button>
-          <button class="seg" id="modeMobile" data-mode="mobile">📱 Mobile</button>
-        </div>
+        <div class="apps-list" id="appsList"></div>
       </div>
-      <div class="browser-subbar">
-        <div class="url-shortcuts">
-          <select id="projectJump" class="project-jump" title="Ouvrir un projet : ses liens en ligne ou en local"><option value="">🔗 Ouvrir un projet…</option></select>
-          <button class="chip chip-sm chip-apps" id="appsBtn" title="Tous tes projets : liens, lancer en local, ouvrir dans le vrai navigateur">🚀 Projets</button>
-          <label class="chip chip-sm link-toggle" title="Lier les deux fenêtres : le projet ouvert à droite s'affiche à gauche (fichiers), et inversement ; l'IA peut t'emmener sur la bonne page"><input type="checkbox" id="linkToggle" checked> 🔗 Lier</label>
-          <button class="chip chip-sm" data-url="http://localhost:3000">:3000</button>
-          <button class="chip chip-sm" data-url="http://localhost:5173">:5173</button>
-          <button class="chip chip-sm" data-url="http://localhost:5190" title="Handy Tracker en local">:5190</button>
-          <button class="chip chip-sm" data-url="http://localhost:8787">:8787</button>
-          <button class="chip chip-sm" data-url="https://bambie-237-iq.vercel.app" title="Handy Tracker en ligne">Handy</button>
-          <button class="chip chip-sm" data-url="__demo__" title="Page de test du mode tactile">Démo tactile</button>
+    </section>
+
+    <!-- ======================= ATELIER : assistant, documents, code | navigateur ======================= -->
+    <section class="vue vue-atelier" id="workspace" aria-labelledby="atelierTitre" hidden>
+      <header class="atelier-tete">
+        <h1 id="atelierTitre">Atelier</h1>
+        <button type="button" id="providerBadge" class="pill clickable" title="Assistant utilisé">…</button>
+        <span id="indexBadge" class="pill pill-muted" title="État de l’index">Index : …</span>
+        <div class="atelier-actions">
+          <button type="button" class="btn btn-sm" id="reindexAllBtn" title="Recopie tous les projets puis met à jour l’index de l’IA (Ctrl+Maj+I)"><i data-ic="actualiser"></i>Tout ré-indexer</button>
+          <button type="button" class="btn btn-sm btn-ghost" id="syncBtn" title="Recopie tous les projets dans projets/ et Docs_MD/"><i data-ic="copie-projets"></i>Copier les projets</button>
+          <button type="button" class="btn btn-sm btn-ghost" id="openFolderBtn" title="Ouvrir le dossier du Hub dans l’Explorateur"><i data-ic="dossier-ouvert"></i>Dossier</button>
         </div>
-        <div class="device-controls" id="deviceControls">
-          <select id="deviceSelect" title="Appareil">
+      </header>
+
+      <div class="atelier-corps">
+        <section class="pane pane-chat" id="paneChat" aria-label="Assistant, documents et code">
+          <div class="pane-tabs" role="tablist">
+            <button type="button" class="pane-tab active" id="tabChat" role="tab" aria-controls="chatBody" aria-selected="true">Assistant</button>
+            <button type="button" class="pane-tab" id="tabDocs" role="tab" aria-controls="docsBody" aria-selected="false" title="Documents des projets (Ctrl+D)">Documents <span class="tab-count" id="docsCount"></span></button>
+            <button type="button" class="pane-tab" id="tabCode" role="tab" aria-controls="codeBody" aria-selected="false" title="Modifier le code, copie datée à chaque enregistrement (Ctrl+E)">Code</button>
+          </div>
+
+          <!-- ---------- Assistant ---------- -->
+          <div class="pane-body" id="chatBody" role="tabpanel" aria-labelledby="tabChat">
+            <div class="chat-controls">
+              <div class="chat-ligne">
+                <label class="etiquette etiquette-large">Projet lu <select id="targetSelect"></select></label>
+                <button type="button" id="newChatBtn" class="btn btn-sm" title="Nouvelle conversation (Ctrl+Alt+N)"><i data-ic="plus"></i>Nouveau</button>
+              </div>
+              <div class="chat-ligne">
+                <button type="button" id="reindexBtn" class="btn btn-sm btn-ghost" title="Seuls les fichiers modifiés sont relus"><i data-ic="actualiser"></i>Ré-indexer le code</button>
+                <label class="switch" title="Ajoute 5 résultats web à la question (clé Brave)">
+                  <input type="checkbox" id="braveToggle">
+                  <span class="switch-track"><span class="switch-thumb"></span></span>
+                  <span class="switch-label">Chercher aussi sur le web</span>
+                </label>
+              </div>
+              <p class="chat-pas-lu" id="targetHint" role="status" hidden>Le Hub n’a pas encore lu ce projet. Clique « Ré-indexer le code » avant de poser ta question.</p>
+              <div class="index-progress" id="indexProgress" hidden>
+                <div class="index-progress-bar"><span id="indexProgressFill"></span></div>
+                <span id="indexProgressText">Indexation…</span>
+              </div>
+              <div class="index-progress" id="syncProgress" hidden>
+                <div class="index-progress-bar indeterminate"><span></span></div>
+                <span id="syncProgressText">Copie des projets…</span>
+              </div>
+            </div>
+
+            <div class="messages" id="messages" aria-live="polite">
+              <div class="empty-state" id="emptyState">
+                <h2>Pose une question sur ton code</h2>
+                <p>Le Hub lit les 6 blocs de code les plus utiles, puis interroge l’assistant. Les fichiers lus et les tokens dépensés s’affichent sous chaque réponse.</p>
+              </div>
+            </div>
+
+            <footer class="composer">
+              <div class="quick-prompts" id="quickPrompts">
+                <button type="button" class="chip" data-target="__self__" data-prompt="Comment fonctionne ce Hub ? Explique l'architecture backend et frontend et le trajet d'une question.">Comment fonctionne ce Hub ?</button>
+                <button type="button" class="chip" data-prompt="Trouve un bug probable dans ce code et propose un correctif précis.">Trouver un bug</button>
+                <button type="button" class="chip" data-prompt="Quels fichiers dois-je modifier pour ajouter une nouvelle fonctionnalité ? Liste-les avec leur rôle.">Où modifier ?</button>
+                <button type="button" class="chip" data-prompt="Résume ce projet en 10 lignes : but, technologies, fichiers principaux, comment le lancer.">Résumer le projet</button>
+                <button type="button" class="chip" data-prompt="Liste les failles de sécurité possibles (clés exposées, entrées non vérifiées, XSS) avec le fichier et la ligne.">Sécurité</button>
+                <button type="button" class="chip" data-prompt="Propose 5 améliorations concrètes de l'interface mobile de ce projet, avec le fichier CSS ou HTML à modifier.">Améliorer le mobile</button>
+              </div>
+              <form id="askForm" class="composer-form">
+                <textarea id="questionInput" rows="2" placeholder="Ta question sur le code" aria-label="Ta question sur le code" title="Entrée : envoyer. Maj+Entrée : nouvelle ligne" required></textarea>
+                <button type="submit" id="sendBtn" class="btn btn-primary"><i data-ic="envoyer"></i>Envoyer</button>
+              </form>
+              <div class="token-gauge" id="tokenGauge" title="Tokens dépensés dans cette conversation">
+                <div class="token-gauge-bar"><span id="tokenGaugeFill"></span></div>
+                <span class="token-gauge-text"><span id="tokenSession">0</span> tokens dépensés<span id="tokenLast"></span></span>
+              </div>
+            </footer>
+          </div>
+
+          <!-- ---------- Documents ---------- -->
+          <div class="pane-body" id="docsBody" role="tabpanel" aria-labelledby="tabDocs" hidden>
+            <div class="docs-toolbar">
+              <input type="text" id="docsFilter" placeholder="Chercher un projet ou un fichier" aria-label="Chercher un projet ou un fichier" spellcheck="false">
+              <button type="button" class="icon-btn" id="docsRefresh" title="Relire les documents" aria-label="Relire les documents"><i data-ic="actualiser"></i></button>
+              <button type="button" class="btn" id="docsOpenFolder" title="Ouvrir Docs_MD dans l’Explorateur"><i data-ic="dossier-ouvert"></i>Ouvrir</button>
+            </div>
+            <div class="docs-split">
+              <div class="docs-list" id="docsList"><p class="muted docs-empty">Chargement…</p></div>
+              <div class="docs-viewer" id="docsViewer" hidden>
+                <div class="docs-viewer-head">
+                  <button type="button" class="icon-btn" id="docsBack" title="Retour à la liste" aria-label="Retour à la liste"><i data-ic="gauche"></i></button>
+                  <span class="docs-viewer-title" id="docsViewerTitle"></span>
+                  <button type="button" class="btn btn-sm" id="docsCopy" title="Copier tout le fichier">Copier</button>
+                  <button type="button" class="btn btn-sm" id="docsAsk" title="Poser une question sur ce projet dans l’assistant">Demander à l’IA</button>
+                </div>
+                <div class="docs-viewer-body md" id="docsViewerBody"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- ---------- Code : modifier les vrais fichiers, sauvegarde datée à chaque enregistrement ---------- -->
+          <div class="pane-body" id="codeBody" role="tabpanel" aria-labelledby="tabCode" hidden>
+            <div class="docs-toolbar code-toolbar">
+              <select id="codeProject" aria-label="Projet"></select>
+              <input type="text" id="codeFilter" placeholder="Chercher un fichier" aria-label="Chercher un fichier" spellcheck="false">
+              <button type="button" class="btn" id="codeGitBtn" title="Git : état, commit, pull, push"><i data-ic="git"></i>Git</button>
+              <button type="button" class="icon-btn" id="codeHistAllBtn" title="Toutes les modifications de ce projet" aria-label="Toutes les modifications de ce projet"><i data-ic="historique"></i></button>
+            </div>
+            <div class="docs-split">
+              <div class="docs-list code-list" id="codeList"><p class="muted docs-empty">Choisis un projet.</p></div>
+              <div class="code-editor-wrap" id="codeEditorWrap" hidden>
+                <div class="docs-viewer-head">
+                  <button type="button" class="icon-btn" id="codeBack" title="Retour à la liste" aria-label="Retour à la liste"><i data-ic="gauche"></i></button>
+                  <span class="docs-viewer-title" id="codeTitle"></span>
+                  <span class="code-dirty" id="codeDirty" hidden>non enregistré</span>
+                  <button type="button" class="btn btn-sm" id="codeHistBtn" title="Sauvegardes de ce fichier">Historique</button>
+                  <button type="button" class="btn btn-sm btn-primary" id="codeSaveBtn" title="Enregistrer (Ctrl+S). Une copie datée de l’ancienne version est gardée">Enregistrer</button>
+                </div>
+                <textarea id="codeEditor" class="code-editor" aria-label="Contenu du fichier" spellcheck="false" wrap="off" autocomplete="off" autocapitalize="off"></textarea>
+                <form class="code-ai" id="codeAiForm">
+                  <input type="text" id="codeAiInput" placeholder="Ce que l’IA doit changer dans ce fichier" aria-label="Ce que l’IA doit changer dans ce fichier" spellcheck="true">
+                  <button class="btn" id="codeAiBtn" type="submit">Proposer</button>
+                </form>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <div class="resizer" id="resizer" role="separator" aria-orientation="vertical" aria-label="Largeur des colonnes (double-clic : taille par défaut)" tabindex="0"><span class="resizer-grip"></span></div>
+
+        <!-- ---------- Navigateur ---------- -->
+        <section class="pane pane-browser" id="paneBrowser" aria-label="Navigateur intégré">
+          <div class="browser-toolbar">
+            <div class="nav-buttons">
+              <button type="button" class="icon-btn" id="backBtn" title="Précédent" aria-label="Page précédente"><i data-ic="gauche"></i></button>
+              <button type="button" class="icon-btn" id="fwdBtn" title="Suivant" aria-label="Page suivante"><i data-ic="droite"></i></button>
+              <button type="button" class="icon-btn" id="reloadBtn" title="Recharger" aria-label="Recharger la page"><i data-ic="actualiser"></i></button>
+            </div>
+            <form class="url-form" id="urlForm">
+              <input id="urlInput" type="text" spellcheck="false" autocomplete="off" data-sans-micro placeholder="localhost:5173 ou https://…" aria-label="Adresse de la page (Ctrl+L)">
+            </form>
+            <button type="button" class="icon-btn" id="openExternalBtn" title="Ouvrir cette page dans un vrai onglet" aria-label="Ouvrir cette page dans un vrai onglet"><i data-ic="externe"></i></button>
+            <div class="mode-toggle" role="group" aria-label="Mode d’affichage">
+              <button type="button" class="seg" id="modeDesktop" data-mode="desktop" title="Vue ordinateur (Ctrl+Maj+M)"><i data-ic="bureau"></i><span>Bureau</span></button>
+              <button type="button" class="seg" id="modeMobile" data-mode="mobile" title="Vue téléphone (Ctrl+Maj+M)"><i data-ic="mobile"></i><span>Mobile</span></button>
+            </div>
+          </div>
+          <div class="browser-subbar">
+            <div class="url-shortcuts">
+              <select id="projectJump" class="project-jump" aria-label="Ouvrir un projet"><option value="">Ouvrir un projet…</option></select>
+              <label class="switch switch-sm link-toggle" title="Le projet ouvert à droite s’affiche à gauche, et inversement. L’assistant peut t’emmener sur la bonne page."><input type="checkbox" id="linkToggle" checked><span class="switch-track"><span class="switch-thumb"></span></span><span class="switch-label">Lier les deux fenêtres</span></label>
+              <button type="button" class="chip" data-url="http://localhost:3000">:3000</button>
+              <button type="button" class="chip" data-url="http://localhost:5173">:5173</button>
+              <button type="button" class="chip" data-url="http://localhost:5190" title="Handy Tracker en local">:5190</button>
+              <button type="button" class="chip" data-url="http://localhost:8787">:8787</button>
+              <button type="button" class="chip" data-url="https://bambie-237-iq.vercel.app" title="Handy Tracker en ligne">Handy</button>
+              <button type="button" class="chip" data-url="__demo__" title="Page de test du mode tactile">Démo tactile</button>
+            </div>
+            <div class="device-controls" id="deviceControls">
+          <select id="deviceSelect" aria-label="Appareil simulé">
             <optgroup label="Téléphones">
-              <option value="iphone18promax">iPhone 18 Pro Max · 440×956</option>
-              <option value="iphone15pro">iPhone 15 Pro · 393×852</option>
-              <option value="galaxys24ultra">Galaxy S24 Ultra · 384×824</option>
-              <option value="galaxys24">Galaxy S24 · 360×780</option>
+              <option value="iphone18promax">iPhone 18 Pro Max, 440×956</option>
+              <option value="iphone15pro">iPhone 15 Pro, 393×852</option>
+              <option value="galaxys24ultra">Galaxy S24 Ultra, 384×824</option>
+              <option value="galaxys24">Galaxy S24, 360×780</option>
             </optgroup>
             <optgroup label="Tablettes">
-              <option value="ipadmini">iPad Mini · 768×1024</option>
-              <option value="ipadpro11">iPad Pro 11" · 834×1194</option>
-              <option value="galaxytabs9">Galaxy Tab S9 · 800×1280</option>
-              <option value="galaxytabs9ultra">Galaxy Tab S9 Ultra · 924×1480</option>
+              <option value="ipadmini">iPad Mini, 768×1024</option>
+              <option value="ipadpro11">iPad Pro 11", 834×1194</option>
+              <option value="galaxytabs9">Galaxy Tab S9, 800×1280</option>
+              <option value="galaxytabs9ultra">Galaxy Tab S9 Ultra, 924×1480</option>
             </optgroup>
           </select>
-          <button class="icon-btn" id="rotateBtn" title="Rotation Portrait / Paysage (Ctrl+Shift+R)">⤾</button>
-          <button class="chip chip-sm" id="fitBtn" title="Ajuster l'appareil à la hauteur de l'écran">Ajuster</button>
-          <label class="zoom" title="Zoom">
-            <input type="range" id="zoomRange" min="30" max="100" step="5" value="80">
-            <span id="zoomValue">80%</span>
-          </label>
-          <label class="switch switch-sm" title="Souris = doigt (événements tactiles)">
-            <input type="checkbox" id="touchToggle" checked>
-            <span class="switch-track"><span class="switch-thumb"></span></span>
-            <span class="switch-label">Doigt</span>
-          </label>
-        </div>
-      </div>
+              <button type="button" class="icon-btn" id="rotateBtn" title="Portrait ou paysage (Ctrl+Maj+R)" aria-label="Tourner l’appareil"><i data-ic="pivoter"></i></button>
+              <button type="button" class="chip" id="fitBtn" title="Ajuster l’appareil à la hauteur de l’écran">Ajuster</button>
+              <label class="zoom" title="Zoom">
+                <input type="range" id="zoomRange" min="30" max="100" step="5" value="80" aria-label="Zoom">
+                <span id="zoomValue">80%</span>
+              </label>
+              <label class="switch switch-sm" title="La souris se comporte comme un doigt">
+                <input type="checkbox" id="touchToggle" checked>
+                <span class="switch-track"><span class="switch-thumb"></span></span>
+                <span class="switch-label">Doigt</span>
+              </label>
+            </div>
+          </div>
 
-      <div class="browser-stage" id="browserStage">
+          <div class="browser-stage" id="browserStage">
         <!-- Mode bureau -->
         <div class="desktop-frame" id="desktopFrame"></div>
 
@@ -239,49 +336,56 @@
         <iframe id="browserFrame" title="Navigateur intégré" referrerpolicy="no-referrer"
                 allow="clipboard-read; clipboard-write; fullscreen; geolocation"></iframe>
 
-        <div class="browser-empty" id="browserEmpty">
-          <div class="empty-icon">🌐</div>
-          <p>Ouvre ton appli locale : <strong>:3000</strong>, <strong>:5173</strong>, <strong>:8787</strong><br>ou tape une adresse ci-dessus.</p>
-          <p class="muted">Essaie « Démo tactile » en mode Mobile pour tester le doigt.</p>
-        </div>
+            <div class="browser-empty" id="browserEmpty">
+              <p>Choisis un projet dans la liste ci-dessus, ou tape une adresse.</p>
+              <p class="muted">« Démo tactile » en vue Mobile sert à essayer le doigt.</p>
+            </div>
+          </div>
+        </section>
       </div>
     </section>
   </main>
 
-  <!-- ======================= MODALE : PARAMÈTRES / CLÉS API ======================= -->
+  <!-- ======================= RÉGLAGES ======================= -->
   <div class="modal-backdrop" id="settingsModal" hidden>
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
       <div class="modal-head">
-        <h2 id="settingsTitle">⚙ Paramètres / Clés API</h2>
-        <button class="icon-btn" data-close title="Fermer (Échap)">✕</button>
+        <h2 id="settingsTitle">Réglages et clés API</h2>
+        <button class="icon-btn" data-close title="Fermer (Échap)" aria-label="Fermer"><i data-ic="fermer"></i></button>
       </div>
       <form id="settingsForm" class="modal-body" autocomplete="off">
-        <div class="set-block addkey">
-          <div class="set-label">Ajouter une clé <small>— de n'importe quel service, le Hub reconnaît le type tout seul</small></div>
-          <div class="key-input">
-            <input type="password" id="addKeyValue" spellcheck="false" placeholder="Colle une clé : AIza… (Gemini), sk-ant-… (Claude), sk-… (OpenAI), gsk_… (Groq), sk-or-… (OpenRouter), BSA… (Brave)…">
-            <button type="button" class="icon-btn" data-reveal="addKeyValue" title="Afficher">👁</button>
-            <button type="button" class="btn btn-primary" id="addKeyBtn">Ajouter</button>
-          </div>
-          <div class="addkey-extra" id="addKeyExtra" hidden>
-            <span id="addKeyMsg">Clé non reconnue. À quel service appartient-elle ?</span>
-            <select id="addKeyProvider"></select>
-            <input type="text" id="addKeyName" spellcheck="false" placeholder="ou un nom : MON_SERVICE_KEY">
-          </div>
-        </div>
-
         <div class="set-block">
-          <div class="set-label">Assistant qui répond</div>
+          <label class="set-label" for="activeProvider">Assistant qui répond</label>
           <select id="activeProvider" class="set-select"></select>
           <span class="set-note" id="activeNote"></span>
         </div>
 
+        <div class="set-block addkey">
+          <label class="set-label" for="addKeyValue">Ajouter une clé</label>
+          <div class="key-input">
+            <input type="password" id="addKeyValue" spellcheck="false" placeholder="Colle ta clé ici" aria-describedby="addKeyAide">
+            <button type="button" class="icon-btn" data-reveal="addKeyValue" title="Afficher la clé" aria-label="Afficher la clé"><i data-ic="voir"></i></button>
+            <button type="button" class="btn" id="addKeyBtn">Ajouter</button>
+          </div>
+          <span class="set-note" id="addKeyAide">Gemini, Claude, OpenAI, Groq, OpenRouter, Brave : le Hub reconnaît le service tout seul.</span>
+          <div class="addkey-extra" id="addKeyExtra" hidden>
+            <span id="addKeyMsg">Clé non reconnue. À quel service appartient-elle ?</span>
+            <select id="addKeyProvider" aria-label="Service de la clé"></select>
+            <input type="text" id="addKeyName" spellcheck="false" placeholder="ou un nom : MON_SERVICE_KEY" aria-label="Nom de la clé">
+          </div>
+        </div>
+
         <div id="providerCards" class="provider-cards"></div>
 
-        <p class="set-note">Les clés sont écrites uniquement dans <code id="envPath">.env</code> sur ce PC et prises en compte tout de suite (pas besoin de relancer). Le Hub n'affiche jamais une clé en entier. Le modèle « auto » prend le plus récent que le service propose à ta clé.</p>
+        <div class="set-block">
+          <span class="set-label">Apparence</span>
+          <div class="rangee"><button type="button" class="btn" id="themeBtn2"></button></div>
+        </div>
+
+        <p class="set-note">Les clés sont écrites uniquement dans <code id="envPath">.env</code> sur ce PC et servent tout de suite, sans relancer. Le Hub n’affiche jamais une clé en entier. Le modèle « auto » prend le plus récent proposé à ta clé.</p>
       </form>
       <div class="modal-foot">
-        <button type="button" class="btn btn-ghost" id="openEnvBtn">🗂 Voir le fichier .env</button>
+        <button type="button" class="btn btn-ghost" id="openEnvBtn"><i data-ic="dossier-ouvert"></i>Voir le fichier .env</button>
         <span class="spacer"></span>
         <button type="button" class="btn" data-close>Fermer</button>
         <button type="submit" form="settingsForm" class="btn btn-primary" id="saveSettingsBtn">Enregistrer</button>
@@ -289,64 +393,63 @@
     </div>
   </div>
 
-
-  <!-- ======================= MODALE : DIFFÉRENCES (IA) ======================= -->
+  <!-- ======================= DIFFÉRENCES (IA) ======================= -->
   <div class="modal-backdrop" id="diffModal" hidden>
     <div class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="diffTitle">
       <div class="modal-head">
-        <h2 id="diffTitle">✨ Modification proposée</h2>
-        <button class="icon-btn" data-close title="Fermer (Échap)">✕</button>
+        <h2 id="diffTitle">Modification proposée</h2>
+        <button class="icon-btn" data-close title="Fermer (Échap)" aria-label="Fermer"><i data-ic="fermer"></i></button>
       </div>
       <div class="modal-body">
         <p class="set-note" id="diffInfo"></p>
-        <pre class="diff-view" id="diffView"></pre>
+        <pre class="diff-view" id="diffView" tabindex="0"></pre>
       </div>
       <div class="modal-foot">
         <span class="spacer"></span>
         <button type="button" class="btn" data-close>Refuser</button>
-        <button type="button" class="btn" id="diffEditBtn" title="Mettre la proposition dans l'éditeur sans enregistrer">Mettre dans l'éditeur</button>
+        <button type="button" class="btn" id="diffEditBtn" title="Mettre la proposition dans l’éditeur sans enregistrer">Mettre dans l’éditeur</button>
         <button type="button" class="btn btn-primary" id="diffAcceptBtn">Accepter et enregistrer</button>
       </div>
     </div>
   </div>
 
-  <!-- ======================= MODALE : HISTORIQUE ======================= -->
+  <!-- ======================= HISTORIQUE ======================= -->
   <div class="modal-backdrop" id="histModal" hidden>
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="histTitle">
       <div class="modal-head">
-        <h2 id="histTitle">🕘 Historique des modifications</h2>
-        <button class="icon-btn" data-close title="Fermer (Échap)">✕</button>
+        <h2 id="histTitle">Historique des modifications</h2>
+        <button class="icon-btn" data-close title="Fermer (Échap)" aria-label="Fermer"><i data-ic="fermer"></i></button>
       </div>
       <div class="modal-body">
-        <p class="set-note">Chaque enregistrement garde une copie datée de l'ancienne version et une fiche .md dans <code id="histFolder"></code></p>
+        <p class="set-note">Chaque enregistrement garde une copie datée de l’ancienne version et une fiche .md dans <code id="histFolder"></code></p>
         <div id="histList" class="hist-list"></div>
       </div>
       <div class="modal-foot">
-        <button type="button" class="btn btn-ghost" id="histOpenBtn">🗂 Ouvrir le dossier</button>
+        <button type="button" class="btn btn-ghost" id="histOpenBtn"><i data-ic="dossier-ouvert"></i>Ouvrir le dossier</button>
         <span class="spacer"></span>
         <button type="button" class="btn" data-close>Fermer</button>
       </div>
     </div>
   </div>
 
-  <!-- ======================= MODALE : GIT ======================= -->
+  <!-- ======================= GIT ======================= -->
   <div class="modal-backdrop" id="gitModal" hidden>
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="gitTitle">
       <div class="modal-head">
-        <h2 id="gitTitle">⎇ Git</h2>
-        <button class="icon-btn" data-close title="Fermer (Échap)">✕</button>
+        <h2 id="gitTitle">Git</h2>
+        <button class="icon-btn" data-close title="Fermer (Échap)" aria-label="Fermer"><i data-ic="fermer"></i></button>
       </div>
       <div class="modal-body">
         <div class="git-head" id="gitHead"></div>
         <div class="git-files" id="gitFiles"></div>
         <form class="git-commit" id="gitCommitForm">
-          <input type="text" id="gitMessage" placeholder="Message du commit (ce qui a changé)" spellcheck="true">
+          <input type="text" id="gitMessage" placeholder="Ce qui a changé" aria-label="Message du commit" spellcheck="true">
           <button class="btn btn-primary" type="submit">Commit</button>
         </form>
         <div class="git-actions">
-          <button class="btn" id="gitPullBtn" title="Récupérer les changements (sans fusion surprise)">⬇ Pull</button>
-          <button class="btn" id="gitPushBtn" title="Envoyer sur GitHub">⬆ Push</button>
-          <button class="btn btn-ghost" id="gitRefreshBtn">⟳</button>
+          <button type="button" class="btn" id="gitPullBtn" title="Récupérer les changements (sans fusion surprise)"><i data-ic="bas"></i>Pull</button>
+          <button type="button" class="btn" id="gitPushBtn" title="Envoyer sur GitHub"><i data-ic="haut"></i>Push</button>
+          <button type="button" class="icon-btn" id="gitRefreshBtn" title="Relire l’état" aria-label="Relire l’état"><i data-ic="actualiser"></i></button>
         </div>
         <div class="git-log" id="gitLog"></div>
         <pre class="git-out" id="gitOut" hidden></pre>
@@ -354,55 +457,51 @@
     </div>
   </div>
 
-  <!-- ======================= PANNEAU : APPLIS ======================= -->
-  <div class="apps-panel" id="appsPanel" hidden>
-    <div class="apps-head"><b>🚀 Mes projets</b><span class="muted">clic sur un lien : il s'ouvre à droite · ↗ : dans le vrai navigateur</span><button class="icon-btn" id="hubRestartBtn" title="Redémarrer le Hub (après une mise à jour)">🔄</button><button class="icon-btn" id="appsClose" title="Fermer">✕</button></div>
-    <input type="text" id="appsFilter" class="apps-filter" placeholder="Chercher un projet ou un lien…" spellcheck="false">
-    <div class="apps-list" id="appsList"></div>
-    <pre class="git-out" id="appsLogs" hidden></pre>
-  </div>
-
-  <!-- ======================= MODALE : RACCOURCIS ======================= -->
+  <!-- ======================= RACCOURCIS ======================= -->
   <div class="modal-backdrop" id="shortcutsModal" hidden>
     <div class="modal modal-sm" role="dialog" aria-modal="true" aria-labelledby="shortcutsTitle">
       <div class="modal-head">
-        <h2 id="shortcutsTitle">⌨ Raccourcis clavier</h2>
-        <button class="icon-btn" data-close title="Fermer (Échap)">✕</button>
+        <h2 id="shortcutsTitle">Raccourcis clavier</h2>
+        <button class="icon-btn" data-close title="Fermer (Échap)" aria-label="Fermer"><i data-ic="fermer"></i></button>
       </div>
       <div class="modal-body">
         <table class="kbd-table">
-          <tr><td><kbd>Ctrl</kbd> <kbd>K</kbd></td><td>Écrire une question</td></tr>
+          <tr><td><kbd>Alt</kbd> <kbd>1</kbd> à <kbd>4</kbd></td><td>Réponses, Idées, Projets, Atelier</td></tr>
+          <tr><td><kbd>/</kbd></td><td>Chercher dans les réponses</td></tr>
+          <tr><td><kbd>Ctrl</kbd> <kbd>K</kbd></td><td>Écrire une question (à l’assistant dans Atelier, à tes textes ailleurs)</td></tr>
           <tr><td><kbd>Ctrl</kbd> <kbd>L</kbd></td><td>Barre d'adresse du navigateur</td></tr>
-          <tr><td><kbd>Ctrl</kbd> <kbd>D</kbd></td><td>Ouvrir / fermer Docs_MD</td></tr>
+          <tr><td><kbd>Ctrl</kbd> <kbd>D</kbd></td><td>Documents des projets</td></tr>
           <tr><td><kbd>Ctrl</kbd> <kbd>E</kbd></td><td>Onglet Code (modifier un fichier)</td></tr>
           <tr><td><kbd>Ctrl</kbd> <kbd>S</kbd></td><td>Enregistrer le fichier (copie datée gardée)</td></tr>
           <tr><td><kbd>Alt</kbd> <kbd>M</kbd></td><td>Dictée vocale dans le champ actif</td></tr>
-          <tr><td><kbd>Ctrl</kbd> <kbd>,</kbd></td><td>Paramètres / Clés API</td></tr>
-          <tr><td><kbd>Ctrl</kbd> <kbd>Maj</kbd> <kbd>M</kbd></td><td>Bureau ⇄ Mobile</td></tr>
+          <tr><td><kbd>Ctrl</kbd> <kbd>,</kbd></td><td>Réglages et clés API</td></tr>
+          <tr><td><kbd>Ctrl</kbd> <kbd>Maj</kbd> <kbd>M</kbd></td><td>Bureau ou téléphone</td></tr>
           <tr><td><kbd>Ctrl</kbd> <kbd>Maj</kbd> <kbd>R</kbd></td><td>Rotation portrait / paysage</td></tr>
           <tr><td><kbd>Ctrl</kbd> <kbd>Maj</kbd> <kbd>I</kbd></td><td>Tout ré-indexer (copie + index de tous les projets)</td></tr>
           <tr><td><kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>N</kbd></td><td>Nouvelle conversation</td></tr>
           <tr><td><kbd>?</kbd></td><td>Cette aide</td></tr>
           <tr><td><kbd>Échap</kbd></td><td>Fermer une fenêtre</td></tr>
         </table>
-        <p class="set-note">Barre centrale : glisse-la pour changer la largeur des colonnes, double-clic pour revenir à la taille par défaut.</p>
+        <p class="set-note">Dans l’Atelier, glisse la barre entre les deux colonnes pour changer leur largeur. Un double-clic la remet en place.</p>
       </div>
     </div>
   </div>
 
-  <div class="toast-host" id="toastHost" aria-live="polite"></div>
+  <div class="toast-host" id="toastHost" role="status" aria-live="polite"></div>
 
-  <script src="assets/js/api.js"></script>
-  <script src="assets/js/dictation.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/marked/12.0.2/marked.min.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.1.6/purify.min.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
-  <script src="assets/js/chat.js"></script>
-  <script src="assets/js/browser.js"></script>
-  <script src="assets/js/docs.js"></script>
-  <script src="assets/js/settings.js"></script>
-  <script src="assets/js/code.js"></script>
-  <script src="assets/js/apps.js"></script>
-  <script src="assets/js/app.js"></script>
+  <script src="assets/js/api.js?v=30"></script>
+  <script src="assets/js/icons.js?v=30"></script>
+  <script src="assets/js/md.js?v=30"></script>
+  <script src="assets/js/vues.js?v=30"></script>
+  <script src="assets/js/dictation.js?v=30"></script>
+  <script src="assets/js/chat.js?v=30"></script>
+  <script src="assets/js/browser.js?v=30"></script>
+  <script src="assets/js/docs.js?v=30"></script>
+  <script src="assets/js/settings.js?v=30"></script>
+  <script src="assets/js/code.js?v=30"></script>
+  <script src="assets/js/apps.js?v=30"></script>
+  <script src="assets/js/ideas.js?v=30"></script>
+  <script src="assets/js/reponses.js?v=30"></script>
+  <script src="assets/js/app.js?v=30"></script>
 </body>
 </html>

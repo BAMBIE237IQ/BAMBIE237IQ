@@ -18,7 +18,7 @@
     var q = ($("docsFilter").value || "").trim().toLowerCase();
     var box = $("docsList");
     if (!data.exists) {
-      box.innerHTML = '<p class="muted docs-empty">Le dossier <code>Docs_MD/</code> n\'existe pas encore.<br>Clique « ⇅ Copier les projets » en haut pour le créer.</p>';
+      box.innerHTML = '<p class="muted docs-empty">Le dossier <code>Docs_MD/</code> n\'existe pas encore.<br>Clique « Copier les projets » en haut pour le créer.</p>';
       return;
     }
     var html = "";
@@ -28,18 +28,18 @@
       if (!hit) return;
       var isOpen = open[p.name] || !!q;
       html += '<div class="docs-proj' + (isOpen ? " open" : "") + '" data-proj="' + esc(p.name) + '">' +
-        '<button class="docs-proj-head" data-toggle="' + esc(p.name) + '"><span class="caret">▸</span><span class="docs-proj-name">' + esc(p.name) + "</span>" +
+        '<button class="docs-proj-head" data-toggle="' + esc(p.name) + '" aria-expanded="' + isOpen + '"><span class="caret">' + window.HubIcon("chevron-droite") + '</span><span class="docs-proj-name">' + esc(p.name) + "</span>" +
         '<span class="docs-proj-meta">' + p.md.length + " .md</span></button>";
       if (isOpen) {
         html += '<div class="docs-files">';
         if (p.code_complet) {
-          html += '<button class="docs-file code" data-path="' + esc(p.name + "/" + p.code_complet) + '" data-size="' + p.code_size + '">🧩 ' + esc(p.code_complet) + ' <small>' + kb(p.code_size) + "</small></button>";
+          html += '<button class="docs-file code" data-path="' + esc(p.name + "/" + p.code_complet) + '" data-size="' + p.code_size + '">' + window.HubIcon("code") + esc(p.code_complet) + ' <small>' + kb(p.code_size) + "</small></button>";
         }
         files.forEach(function (f) {
-          html += '<button class="docs-file" data-path="' + esc(p.name + "/md_extraits/" + f) + '">📄 ' + esc(f) + "</button>";
+          html += '<button class="docs-file" data-path="' + esc(p.name + "/md_extraits/" + f) + '">' + window.HubIcon("fichier") + esc(f) + "</button>";
         });
         if (!files.length && !p.code_complet) html += '<p class="muted">Aucun fichier.</p>';
-        html += '<button class="docs-file folder" data-openfolder="' + esc(p.name) + '">🗂 Ouvrir ce dossier</button></div>';
+        html += '<button class="docs-file folder" data-openfolder="' + esc(p.name) + '">' + window.HubIcon("dossier-ouvert") + 'Ouvrir ce dossier</button></div>';
       }
       html += "</div>";
     });
@@ -85,6 +85,7 @@
   function setTab(which) {
     var tabs = { chat: ["tabChat", "chatBody"], docs: ["tabDocs", "docsBody"], code: ["tabCode", "codeBody"] };
     if (!tabs[which]) which = "chat";
+    if (window.HubVues) window.HubVues.aller("atelier");
     Object.keys(tabs).forEach(function (k) {
       var on = k === which, t = $(tabs[k][0]), b = $(tabs[k][1]);
       if (!t || !b) return;
@@ -109,6 +110,12 @@
     openFolder: openFolder,
     init: function () {
       $("tabChat").addEventListener("click", function () { setTab("chat"); });
+      $("tabChat").parentNode.addEventListener("keydown", function (e) {   // flèches gauche et droite entre les onglets
+        var ids = ["tabChat", "tabDocs", "tabCode"], i = ids.indexOf(e.target.id), n = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+        if (i < 0 || !n) return;
+        e.preventDefault();
+        var t = $(ids[(i + n + ids.length) % ids.length]); t.click(); t.focus();
+      });
       $("tabDocs").addEventListener("click", function () { setTab("docs"); });
       $("docsFilter").addEventListener("input", render);
       $("docsRefresh").addEventListener("click", function () { load().then(function () { toast("Docs_MD relu", "ok"); }); });

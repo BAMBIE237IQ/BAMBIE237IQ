@@ -4,6 +4,7 @@
 
   function $(id) { return document.getElementById(id); }
   function toast(m, k) { if (window.hubToast) window.hubToast(m, k); }
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
 
   /* ---------- Séparateur entre les 2 colonnes ---------- */
   function initResizer() {
@@ -48,9 +49,9 @@
   function showProvider(cfg) {
     var badge = $("providerBadge"), ok = hasKey(cfg), n = cfg.keys_count || cfg.gemini_keys_count || 0;
     var label = cfg.provider_label || (cfg.provider === "gemini" ? "Gemini" : "Claude");
-    badge.textContent = (ok ? "● " : "○ ") + label + " · " + cfg.model + (n > 1 ? " (" + n + " clés)" : "");
+    badge.innerHTML = '<span class="dot ' + (ok ? "on" : "off") + '"></span>' + esc(label) + " <span>" + esc(cfg.model === "auto" ? "modèle automatique" : cfg.model) + (n > 1 ? ", " + n + " clés" : "") + "</span>";
     badge.className = "pill clickable " + (ok ? "ok" : "warn");
-    badge.title = ok ? ("Clé présente" + (n > 1 ? " (" + n + " clés, rotation automatique)" : "") + " — clic : Paramètres / Clés API")
+    badge.title = ok ? ("Clé présente" + (n > 1 ? " (" + n + " clés, rotation automatique)" : "") + ". Clic : ouvrir les réglages")
       : "Aucune clé pour cet assistant : clic pour en ajouter une";
   }
   function refreshConfig() {
@@ -70,7 +71,7 @@
         btn.disabled = true; btn.classList.add("spinning"); box.hidden = false;
         var last = (s.lines || []).filter(function (l) { return l.indexOf("[OK]") === 0; }).pop() || "";
         if (s.then_index) { $("reindexAllBtn").disabled = true; $("reindexAllBtn").classList.add("spinning"); }
-        $("syncProgressText").textContent = (s.then_index ? "Tout ré-indexer · 1/2 copie des projets… " : "Copie des projets… ") + (last ? last.replace("[OK]", "").trim().split(/\s{2,}/)[0] : "");
+        $("syncProgressText").textContent = (s.then_index ? "Étape 1 sur 2, copie des projets : " : "Copie des projets : ") + (last ? last.replace("[OK]", "").trim().split(/\s{2,}/)[0] : "");
         syncTimer = setTimeout(function () { pollSync(true); }, 1000);
         return;
       }
@@ -85,7 +86,7 @@
       }
       var done = (s.lines || []).filter(function (l) { return l.indexOf("[OK]") === 0; }).length;
       if (s.returncode === 0) {
-        toast("Copie terminée : " + done + " projet(s). Clique « Ré-indexer le code » pour mettre l'IA à jour.", "ok");
+        toast("Copie terminée : " + done + (done > 1 ? " projets" : " projet") + ". Clique « Ré-indexer le code » pour mettre l'IA à jour.", "ok");
         window.HubDocs.reload(); window.HubChat.reloadProjects();
       } else {
         toast("La copie a échoué : " + ((s.lines || []).slice(-1)[0] || "erreur inconnue"), "err");
@@ -102,6 +103,25 @@
   }
 
   /* Tout ré-indexer : copie de tous les projets puis indexation, sans question (bouton du haut, Ctrl+Maj+I) */
+  /* ---------- Redémarrer le Hub : relance le serveur du PC, attend qu'il réponde de nouveau, puis recharge la page ---------- */
+  window.hubRedemarrer = function () {
+    return fetch("/hub/restart", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }).then(function (r) {
+      if (!r.ok) { var e = new Error("Le Hub n'a pas pu redémarrer"); e.status = r.status; throw e; }
+      toast("Le Hub redémarre, environ 10 secondes. Cette page se recharge toute seule.", "ok");
+      var debut = Date.now(), coupe = false;
+      (function attendre() {
+        setTimeout(function () {
+          fetch("/config", { cache: "no-store" }).then(function (x) {
+            if (x.ok && (coupe || Date.now() - debut > 20000)) location.reload(); else attendre();
+          }, function () {
+            coupe = true;
+            if (Date.now() - debut < 90000) attendre(); else toast("Le Hub n'a pas redémarré : double-clique sur lancer_hub.bat", "err");
+          });
+        }, 1500);
+      })();
+    });
+  };
+
   function reindexAll() {
     clearTimeout(syncTimer);
     $("reindexAllBtn").disabled = true; $("reindexAllBtn").classList.add("spinning");
@@ -120,36 +140,42 @@
   }
 
   /* ---------- Raccourcis clavier ---------- */
-  function openModalOpen() { return document.querySelector(".modal-backdrop:not([hidden])"); }
   function initShortcuts() {
     document.addEventListener("keydown", function (e) {
       var k = e.key.toLowerCase(), ctrl = e.ctrlKey || e.metaKey;
       var typing = /^(input|textarea|select)$/i.test((e.target.tagName || "")) || e.target.isContentEditable;
-      if (k === "escape") { var m = openModalOpen(); if (m) { window.hubModal.close(m); e.preventDefault(); } return; }
-      if (ctrl && !e.shiftKey && k === "k") { e.preventDefault(); window.HubDocs.setTab("chat"); window.HubChat.focus(); }
-      else if (ctrl && !e.shiftKey && k === "l") { e.preventDefault(); window.HubBrowser.focusUrl(); }
+      if (k === "escape") { var m = window.hubModal.devant(); if (m) { window.hubModal.close(m); e.preventDefault(); } return; }
+      if (ctrl && !e.shiftKey && k === "k") {
+        e.preventDefault();
+        if (window.HubVues.actuelle() === "atelier") { window.HubDocs.setTab("chat"); window.HubChat.focus(); }
+        else { window.HubVues.aller("reponses"); window.HubReponses.focus(); }
+      }
+      else if (ctrl && !e.shiftKey && k === "l") { e.preventDefault(); window.HubVues.aller("atelier"); window.HubBrowser.focusUrl(); }
       else if (ctrl && !e.shiftKey && k === "d") { e.preventDefault(); window.HubDocs.toggle(); }
       else if (ctrl && !e.shiftKey && (k === "," || e.code === "Comma")) { e.preventDefault(); window.HubSettings.open(); }
-      else if (ctrl && e.shiftKey && k === "m") { e.preventDefault(); window.HubBrowser.toggleMode(); }
-      else if (ctrl && e.shiftKey && k === "r") { e.preventDefault(); window.HubBrowser.rotate(); }
+      else if (ctrl && e.shiftKey && k === "m") { e.preventDefault(); window.HubVues.aller("atelier"); window.HubBrowser.toggleMode(); }
+      else if (ctrl && e.shiftKey && k === "r") { e.preventDefault(); window.HubVues.aller("atelier"); window.HubBrowser.rotate(); }
       else if (ctrl && e.shiftKey && k === "i") { e.preventDefault(); reindexAll(); }
-      else if (ctrl && e.altKey && k === "n") { e.preventDefault(); window.HubChat.newChat(); }
+      else if (ctrl && e.altKey && k === "n") { e.preventDefault(); window.HubDocs.setTab("chat"); window.HubChat.newChat(); }
       else if (!ctrl && !typing && e.key === "?") { e.preventDefault(); window.hubModal.open("shortcutsModal"); }
     });
   }
 
-  /* Liens directs (raccourcis de Handy Tracker) : #settings, #docs, #mobile */
+  /* Liens directs (raccourcis de Handy Tracker) : #reponses, #idees, #projets, #atelier, #q=<question>, #settings, #docs, #mobile */
   function openFromHash() {
     var h = (location.hash || "").slice(1);
     if (!h) return;
-    if (h === "settings") window.HubSettings.open();
+    if (window.HubVues.existe(h)) window.HubVues.aller(h);
+    else if (h.indexOf("q=") === 0) { try { window.HubReponses.demander(decodeURIComponent(h.slice(2))); } catch (e) {} }
+    else if (h === "settings") window.HubSettings.open();
     else if (h === "docs") window.HubDocs.setTab("docs");
     else if (h === "reindex") reindexAll();
-    else if (h === "mobile") { if (!document.querySelector("#modeMobile.active")) window.HubBrowser.toggleMode(); }
+    else if (h === "mobile") { window.HubVues.aller("atelier"); if (!document.querySelector("#modeMobile.active")) window.HubBrowser.toggleMode(); }
     history.replaceState(null, "", location.pathname);
   }
 
   function init() {
+    window.HubVues.init();
     initResizer();
     initShortcuts();
     $("syncBtn").addEventListener("click", startSync);
@@ -166,7 +192,7 @@
       pollSync(false);
       openFromHash();
       window.addEventListener("hashchange", openFromHash);
-      if (!hasKey(cfg)) toast("Aucune clé pour " + (cfg.provider_label || cfg.provider) + " : clique ⚙ Paramètres / Clés API");
+      if (!hasKey(cfg)) toast("Aucune clé pour " + (cfg.provider_label || cfg.provider) + " : ouvre Réglages pour en ajouter une");
     }).catch(function () {
       if (!window.HUB_IN_HANDY) toast("Serveur du Hub injoignable : lance lancer_hub.bat", "err");
     });

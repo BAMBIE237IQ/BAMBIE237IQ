@@ -1,4 +1,4 @@
-/* code.js — onglet « ✎ Code » : modifier les vrais fichiers d'un projet.
+/* code.js — onglet « Code » : modifier les vrais fichiers d'un projet.
    Chaque enregistrement garde une copie datée de l'ancienne version + une fiche .md (workspace.py).
    Aussi : proposition de modification par l'IA (avec aperçu des différences), historique / restauration, Git. */
 (function () {
@@ -28,7 +28,7 @@
       st.projects = d.projects;
       var saved = localStorage.getItem("hub.codeProject");
       $("codeProject").innerHTML = d.projects.map(function (p) {
-        return '<option value="' + esc(p.name) + '">' + esc(p.name) + (p.git ? "  ⎇" : "") + "</option>";
+        return '<option value="' + esc(p.name) + '">' + esc(p.name) + (p.git ? " (git)" : "") + "</option>";
       }).join("");
       var pick = d.projects.some(function (p) { return p.name === saved; }) ? saved : (d.projects[0] || {}).name;
       $("codeProject").value = pick;
@@ -90,7 +90,7 @@
       st.hash = d.hash; st.original = content;
       if ($("codeEditor").value !== content) $("codeEditor").value = content;
       showDirty();
-      toast("Enregistré · +" + d.plus + " / -" + d.minus + " lignes · copie datée " + d.stamp.replace("_", " à "), "ok");
+      toast("Enregistré : +" + d.plus + " / -" + d.minus + " lignes, copie datée " + d.stamp.replace("_", " à "), "ok");
       return d;
     }).catch(function (e) {
       toast(e.message, "err");
@@ -113,12 +113,12 @@
     btn.disabled = true; btn.textContent = "L'IA réfléchit…";
     api("/files/ai-edit", { project: st.project, path: st.file, instruction: instr, content: $("codeEditor").value }).then(function (d) {
       st.pending = { content: d.content, instruction: instr, model: d.model };
-      $("diffInfo").textContent = "+" + d.plus + " / -" + d.minus + " lignes · " + (d.model || "") + " · " + (d.tokens || 0) + " tokens — rien n'est écrit tant que tu n'acceptes pas.";
+      $("diffInfo").textContent = "+" + d.plus + " / -" + d.minus + " lignes, " + (d.model || "IA") + ", " + (d.tokens || 0) + " tokens. Rien n'est écrit tant que tu n'acceptes pas.";
       $("diffView").innerHTML = d.diff ? colorDiff(d.diff) : "(aucune différence : l'IA n'a rien changé)";
-      $("diffAcceptBtn").disabled = !d.diff; $("diffEditBtn").disabled = !d.diff; $("diffTitle").textContent = "✨ Modification proposée";
+      $("diffAcceptBtn").disabled = !d.diff; $("diffEditBtn").disabled = !d.diff; $("diffTitle").textContent = "Modification proposée";
       window.hubModal.open("diffModal");
     }).catch(function (er) { toast(er.message, "err"); })
-      .finally(function () { btn.disabled = false; btn.textContent = "✨ Proposer"; });
+      .finally(function () { btn.disabled = false; btn.textContent = "Proposer"; });
   }
   function acceptAi() {
     var p = st.pending; if (!p) return;
@@ -139,10 +139,10 @@
     if (!all && st.file) params.path = st.file;
     api("/files/history?" + q(params)).then(function (d) {
       $("histFolder").textContent = d.folder;
-      $("histTitle").textContent = "🕘 " + (params.path ? "Historique · " + params.path : "Modifications · " + st.project);
+      $("histTitle").textContent = params.path ? "Historique de " + params.path : "Modifications de " + st.project;
       $("histList").innerHTML = d.items.length ? d.items.map(function (it) {
         var when = it.stamp.replace(/^(\d{4})-(\d{2})-(\d{2})_(\d{2})h(\d{2})m(\d{2})s$/, "$3/$2/$1 à $4:$5:$6");
-        return '<div class="hist-item"><div><b>' + esc(when) + "</b> · <code>" + esc(it.file) + "</code> · " + esc(it.lines) +
+        return '<div class="hist-item"><div><b>' + esc(when) + "</b> <code>" + esc(it.file) + "</code> <span>" + esc(it.lines) + "</span>" +
           "<br><span class=\"muted\">" + esc(it.reason) + '</span></div><div class="hist-btns">' +
           '<button class="btn btn-sm" data-fiche="' + esc(it.fiche) + '">Voir</button>' +
           (it.backup ? '<button class="btn btn-sm" data-restore="' + esc(it.backup) + '" data-file="' + esc(it.file) + '" title="Remettre la version d\'AVANT cette modification">Restaurer</button>' : "") +
@@ -157,9 +157,9 @@
       api("/files/fiche?" + q({ project: st.project, name: f.dataset.fiche })).then(function (d) {
         var m = d.content.match(/```diff\n([\s\S]*?)\n```/);
         st.pending = null;
-        $("diffInfo").textContent = d.content.split("\n").slice(2, 9).join("  ·  ").replace(/\*\*|`|- /g, "");
+        $("diffInfo").textContent = d.content.split("\n").slice(2, 9).filter(Boolean).join(" ; ").replace(/\*\*|`|- /g, "");
         $("diffView").innerHTML = colorDiff(m ? m[1] : d.content);
-        $("diffAcceptBtn").disabled = true; $("diffEditBtn").disabled = true; $("diffTitle").textContent = "📄 Fiche de modification";
+        $("diffAcceptBtn").disabled = true; $("diffEditBtn").disabled = true; $("diffTitle").textContent = "Fiche de modification";
         window.hubModal.open("diffModal");
       }).catch(function (er) { toast(er.message, "err"); });
     } else if (r) {
@@ -178,10 +178,10 @@
     $("gitOut").hidden = true;
     $("gitHead").innerHTML = '<span class="muted">Lecture…</span>';
     return api("/git/status?" + q({ project: st.project })).then(function (d) {
-      $("gitTitle").textContent = "⎇ Git · " + st.project;
+      $("gitTitle").textContent = "Git : " + st.project;
       $("gitHead").innerHTML = "Branche <b>" + esc(d.branch) + "</b>" +
-        (d.ahead ? ' · <span class="ok">' + d.ahead + " commit(s) à envoyer</span>" : "") +
-        (d.behind ? ' · <span class="warn">' + d.behind + " en retard</span>" : "") +
+        (d.ahead ? ', <span class="ok">' + d.ahead + (d.ahead > 1 ? " commits" : " commit") + " à envoyer</span>" : "") +
+        (d.behind ? ', <span class="warn">' + d.behind + " en retard</span>" : "") +
         (d.remote ? '<br><span class="muted">' + esc(d.remote) + "</span>" : '<br><span class="muted">Pas de dépôt distant (origin)</span>');
       $("gitFiles").innerHTML = d.files.length ? d.files.map(function (f) {
         var c = f.code.trim().charAt(0) || "M";
@@ -217,6 +217,7 @@
     $("diffAcceptBtn").addEventListener("click", acceptAi);
     $("diffEditBtn").addEventListener("click", aiToEditor);
     $("codeGitBtn").addEventListener("click", function () { gitLoad(); window.hubModal.open("gitModal"); });
+    document.addEventListener("hub:projects-changed", function () { loadProjects(); });   // projet ajouté / renommé / archivé
     $("gitRefreshBtn").addEventListener("click", gitLoad);
     $("gitCommitForm").addEventListener("submit", function (e) {
       e.preventDefault();
@@ -231,7 +232,7 @@
     var ed = $("codeEditor");
     ed.addEventListener("input", showDirty);
     ed.addEventListener("keydown", function (e) {
-      if (e.key === "Tab" && !e.ctrlKey && !e.altKey) {          // Tab = indentation, pas changement de champ
+      if (e.key === "Tab" && !e.ctrlKey && !e.altKey && !e.shiftKey) {   // Tab = indentation ; Maj+Tab sort de l'éditeur au clavier
         e.preventDefault();
         var s = ed.selectionStart, en = ed.selectionEnd;
         ed.setRangeText("  ", s, en, "end"); showDirty();
@@ -243,7 +244,7 @@
       else if (ctrl && !e.shiftKey && k === "e") { e.preventDefault(); window.HubDocs.setTab("code"); }
     });
     window.addEventListener("beforeunload", function (e) { if (dirty()) { e.preventDefault(); e.returnValue = ""; } });
-    // « ✎ » sur les fichiers lus par l'assistant : ouvrir le fichier à la bonne ligne
+    // Crayon sur les fichiers lus par l'assistant : ouvrir le fichier à la bonne ligne
     document.addEventListener("click", function (e) {
       var b = e.target.closest("[data-edit-project]");
       if (!b) return;

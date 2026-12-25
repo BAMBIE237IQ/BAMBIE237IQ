@@ -25,18 +25,19 @@
   /* ---------- Style (couleurs Handy : rouge / noir) ---------- */
   var css = document.createElement("style");
   css.textContent =
-    ".dict-btn{position:fixed;z-index:2147483000;width:30px;height:30px;border-radius:999px;border:1px solid rgba(255,255,255,.14);" +
-    "background:#1c1c1c;color:#ff3d4a;display:none;align-items:center;justify-content:center;cursor:pointer;padding:0;" +
-    "box-shadow:0 4px 14px rgba(0,0,0,.45);transition:transform .12s,background .15s,opacity .15s;opacity:.85}" +
+    ".dict-btn{position:fixed;z-index:2147483000;width:30px;height:30px;border-radius:999px;border:1px solid var(--dict-bord,rgba(255,255,255,.14));" +
+    "background:var(--dict-fond,#1c1c1c);color:var(--dict-encre,#ff3d4a);display:none;align-items:center;justify-content:center;cursor:pointer;padding:0;" +
+    "box-shadow:var(--dict-ombre,0 4px 14px rgba(0,0,0,.45));transition:transform .12s,background .15s,opacity .15s;opacity:.85}" +
     ".dict-btn:hover{opacity:1;transform:scale(1.06)}" +
+    ".dict-btn::after{content:'';position:absolute;inset:-7px;border-radius:999px}" +
     ".dict-btn svg{width:16px;height:16px;fill:currentColor}" +
-    ".dict-btn.on{background:linear-gradient(180deg,#d81822,#760911);color:#fff;opacity:1;animation:dictPulse 1.2s ease-in-out infinite}" +
+    ".dict-btn.on{background:var(--dict-actif,linear-gradient(180deg,#d81822,#760911));color:var(--dict-actif-encre,#fff);opacity:1;animation:dictPulse 1.2s ease-in-out infinite}" +
     "@keyframes dictPulse{0%,100%{box-shadow:0 0 0 0 rgba(229,28,44,.55)}50%{box-shadow:0 0 0 9px rgba(229,28,44,0)}}" +
     ".dict-bar{position:fixed;z-index:2147483001;left:50%;bottom:22px;transform:translateX(-50%);max-width:min(680px,92vw);" +
-    "display:none;align-items:center;gap:10px;padding:9px 14px;border-radius:999px;background:rgba(20,20,20,.96);" +
-    "border:1px solid rgba(229,28,44,.5);color:#fff;font:500 13.5px/1.35 Figtree,system-ui,sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.5)}" +
+    "display:none;align-items:center;gap:10px;padding:9px 14px;border-radius:var(--dict-rayon,999px);background:rgba(20,20,20,.96);" +
+    "border:1px solid var(--dict-bord,rgba(229,28,44,.5));color:#fff;font:500 13.5px/1.35 var(--dict-police,Figtree),system-ui,sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.5)}" +
     ".dict-bar.show{display:flex}" +
-    ".dict-bar i{width:9px;height:9px;border-radius:50%;background:#ff3d4a;flex:none;animation:dictBlink 1s infinite}" +
+    ".dict-bar i{width:9px;height:9px;border-radius:50%;background:var(--dict-voyant,#ff3d4a);flex:none;animation:dictBlink 1s infinite}" +
     "@keyframes dictBlink{50%{opacity:.25}}" +
     ".dict-bar span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#d6d6d6}" +
     ".dict-bar b{color:#fff;font-weight:700;flex:none}" +
@@ -66,7 +67,7 @@
 
   var field = null;      // champ suivi
   function place() {
-    if (!field || !document.contains(field)) { btn.style.display = "none"; return; }
+    if (!field || !document.contains(field) || field.hasAttribute("data-sans-micro")) { btn.style.display = "none"; return; }   // champ qui a déjà son bouton « Dicter »
     var r = field.getBoundingClientRect();
     if (r.width < 60 || r.bottom < 0 || r.top > innerHeight) { btn.style.display = "none"; return; }
     var size = r.height < 36 ? 24 : 30;
@@ -88,6 +89,7 @@
   });
   window.addEventListener("scroll", function () { if (btn.style.display !== "none") place(); }, true);
   window.addEventListener("resize", place);
+  setInterval(function () { if (btn.style.display !== "none" && !document.hidden) place(); }, 300);   // la page bouge toute seule (réponse qui arrive, fenêtre qui grandit) : le micro suit son champ
 
   /* ---------- Texte : ponctuation à la voix ---------- */
   var RULES = [

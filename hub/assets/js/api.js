@@ -94,7 +94,7 @@
           } else if (s) {
             s.textContent = String(e && e.message).indexOf("403") >= 0
               ? "Le Hub répond mais refuse cette page (origine non autorisée)."
-              : "Pas de réponse de " + BASE + " — nouvel essai toutes les 4 secondes…";
+              : "Pas de réponse de " + BASE + ". Nouvel essai toutes les 4 secondes…";
           }
         });
         timer = setTimeout(probe, 4000);

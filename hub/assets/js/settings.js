@@ -13,31 +13,45 @@
       .then(function (r) { return r.json().then(function (d) { if (!r.ok) { var e = new Error(typeof d.detail === "string" ? d.detail : "HTTP " + r.status); e.status = r.status; throw e; } return d; }); });
   }
 
+  /* Les fenêtres s'empilent : la dernière ouverte est devant, tout ce qui est derrière est bloqué, et on revient au bouton de départ à la fin */
+  var pile = [], retour = null;
+  function derriere() {
+    var devant = pile[pile.length - 1];
+    document.querySelectorAll("body > .saut, body > .menu, body > .contenu, body > .modal-backdrop").forEach(function (x) { x.inert = !!devant && x !== devant; });
+  }
   function openModal(id) {
     var m = $(id);
-    m.hidden = false;
+    if (!pile.length) retour = document.activeElement;
+    pile = pile.filter(function (x) { return x !== m; }).concat(m);
+    m.style.zIndex = 50 + pile.length;
+    m.hidden = false; derriere();
     requestAnimationFrame(function () { m.classList.add("show"); });
     var first = m.querySelector("input:not([type=checkbox]):not([type=radio]), textarea, button");
     if (first) setTimeout(function () { first.focus(); }, 60);
   }
   function closeModal(m) {
     if (typeof m === "string") m = $(m);
+    if (pile.indexOf(m) < 0) return;
+    pile = pile.filter(function (x) { return x !== m; });
     m.classList.remove("show");
-    setTimeout(function () { m.hidden = true; }, 160);
+    var dedans = m.contains(document.activeElement) || document.activeElement === document.body;
+    derriere();
+    if (!pile.length) { if (dedans && retour && retour.isConnected && retour !== document.body) retour.focus({ preventScroll: true }); retour = null; }
+    setTimeout(function () { if (pile.indexOf(m) < 0) m.hidden = true; }, 160);
   }
-  window.hubModal = { open: openModal, close: closeModal };
+  window.hubModal = { open: openModal, close: closeModal, devant: function () { return pile[pile.length - 1] || null; } };
 
   /* ---------- Affichage ---------- */
   function cardState(p) {
     var t = tests[p.id];
-    if (!p.set) return { cls: "off", dot: "off", text: "Aucune clé" };
+    if (!p.set) return { cls: "off", dot: "sans", text: "Aucune clé" };
     var src = p.source === "Windows" ? "variable Windows " : "";
-    if (!t) return { cls: "", dot: "", text: src + p.hint + (p.count > 1 ? " · " + p.count + " clés" : "") };
+    if (!t) return { cls: "", dot: "", text: src + p.hint + (p.count > 1 ? ", " + p.count + " clés" : "") };
     if (t === "wait") return { cls: "wait", dot: "", text: "Vérification…" };
     var ok = t.results.filter(function (r) { return r.ok; }).length;
-    if (ok === t.results.length) return { cls: "ok", dot: "on", text: "✓ " + (p.count > 1 ? ok + " clés valides" : "valide") + (t.models.length ? " · " + t.models.length + " modèles" : "") };
+    if (ok === t.results.length) return { cls: "ok", dot: "on", text: (p.count > 1 ? ok + " clés valides" : "Clé valide") + (t.models.length ? ", " + t.models.length + " modèles" : "") };
     if (ok) return { cls: "bad", dot: "on", text: ok + "/" + t.results.length + " clés valides" };
-    return { cls: "bad", dot: "off", text: "✗ clé refusée" };
+    return { cls: "bad", dot: "off", text: "Clé refusée" };
   }
 
   function modelOptions(p) {
@@ -45,7 +59,7 @@
     var cur = changedModels[p.id] || p.model || "auto";
     if (cur !== "auto" && list.indexOf(cur) < 0) list.unshift(cur);
     var rec = t && t !== "wait" ? t.recommended : p.resolved_model;
-    var html = '<option value="auto"' + (cur === "auto" ? " selected" : "") + ">Auto" + (rec && rec !== "auto" ? " → " + esc(rec) : "") + "</option>";
+    var html = '<option value="auto"' + (cur === "auto" ? " selected" : "") + ">Auto" + (rec && rec !== "auto" ? " (" + esc(rec) + ")" : "") + "</option>";
     list.forEach(function (m) { html += '<option value="' + esc(m) + '"' + (cur === m ? " selected" : "") + ">" + esc(m) + "</option>"; });
     return html;
   }
@@ -60,21 +74,21 @@
       var st = cardState(p), t = tests[p.id];
       var keys = "";
       if (t && t !== "wait") keys = '<div class="pc-keys">' + t.results.map(function (r) {
-        return '<div class="pc-key ' + (r.ok ? "ok" : "bad") + '"><span>' + (r.ok ? "✓" : "✗") + "</span><span>" + esc(r.hint) + "</span><span>" + (r.ok ? (r.models ? r.models + " modèles" : "acceptée") : esc(r.error)) + "</span></div>";
+        return '<div class="pc-key ' + (r.ok ? "ok" : "bad") + '"><span>' + window.HubIcon(r.ok ? "ok" : "fermer") + "</span><span>" + esc(r.hint) + "</span><span>" + (r.ok ? (r.models ? r.models + " modèles" : "acceptée") : esc(r.error)) + "</span></div>";
       }).join("") + "</div>";
       else if (p.set) keys = '<div class="pc-keys"><div class="pc-key"><span>' + esc(p.hint) + "</span></div></div>";
-      var custom = p.custom ? '<div class="pc-row"><label>Adresse du service</label><input type="text" class="pc-base" spellcheck="false" placeholder="https://api.exemple.com/v1" value="' + esc(p.base_url) + '"></div>' : "";
-      var model = p.llm ? '<div class="pc-row"><label>Modèle</label><select class="pc-model" data-model="' + p.id + '">' + modelOptions(p) + "</select></div>" : "";
+      var custom = p.custom ? '<div class="pc-row"><label for="pcAdresse">Adresse du service</label><input type="text" class="pc-base" id="pcAdresse" spellcheck="false" placeholder="https://api.exemple.com/v1" value="' + esc(p.base_url) + '"></div>' : "";
+      var model = p.llm ? '<div class="pc-row"><label for="pcModele_' + p.id + '">Modèle</label><select class="pc-model" id="pcModele_' + p.id + '" data-model="' + p.id + '">' + modelOptions(p) + "</select></div>" : "";
       return '<div class="pc' + (p.set ? " is-set" : "") + (openIds[p.id] ? " open" : "") + '" data-id="' + p.id + '">' +
-        '<div class="pc-head" tabindex="0"><span class="dot ' + st.dot + '"></span><b>' + esc(p.label) + "</b>" +
-        '<span class="pc-state ' + st.cls + '">' + esc(st.text) + '</span><span class="chev">⌄</span></div>' +
+        '<div class="pc-head" tabindex="0" role="button" aria-expanded="' + !!openIds[p.id] + '"><span class="dot ' + st.dot + '"></span><b>' + esc(p.label) + "</b>" +
+        '<span class="pc-state ' + st.cls + '">' + esc(st.text) + '</span><span class="chev">' + window.HubIcon("chevron-bas") + "</span></div>" +
         '<div class="pc-body">' + keys + custom + model +
-        '<div class="pc-row"><input type="password" class="pc-new" spellcheck="false" placeholder="' + esc(p.placeholder) + '  (ajouter une clé)">' +
+        '<div class="pc-row"><input type="password" class="pc-new" aria-label="Nouvelle clé pour ' + esc(p.label) + '" autocomplete="off" spellcheck="false" placeholder="' + esc(p.placeholder) + '  (ajouter une clé)">' +
         '<button type="button" class="btn pc-add">Ajouter</button></div>' +
         '<div class="pc-row">' + (p.set && p.kind !== "search" ? '<button type="button" class="btn pc-test">Tester</button>' : "") +
         (p.kind === "search" && p.set ? '<button type="button" class="btn pc-test">Tester (1 requête)</button>' : "") +
         (p.set ? '<button type="button" class="btn btn-ghost pc-clear">Effacer les clés</button>' : "") +
-        (p.url ? '<a class="pc-link" href="' + esc(p.url) + '" target="_blank" rel="noopener">Obtenir une clé ↗</a>' : "") + "</div></div></div>";
+        (p.url ? '<a class="pc-link" href="' + esc(p.url) + '" target="_blank" rel="noopener">Obtenir une clé' + window.HubIcon("externe") + "</a>" : "") + "</div></div></div>";
     }).join("");
   }
 
@@ -83,10 +97,10 @@
     var llm = status.providers.filter(function (p) { return p.llm; });
     sel.innerHTML = llm.map(function (p) {
       return '<option value="' + p.id + '"' + (p.id === status.provider ? " selected" : "") + (p.set ? "" : " disabled") + ">" +
-        esc(p.label) + (p.set ? "  ·  " + esc(p.resolved_model || "auto") : "  (ajoute une clé)") + "</option>";
+        esc(p.label) + (p.set ? " (" + esc(p.resolved_model || "auto") + ")" : " (ajoute une clé)") + "</option>";
     }).join("");
     var act = status.providers.filter(function (p) { return p.id === status.provider; })[0];
-    $("activeNote").textContent = act && act.set ? "" : "⚠ L'assistant choisi n'a pas de clé : ajoute-la ci-dessous.";
+    $("activeNote").textContent = act && act.set ? "" : "L'assistant choisi n'a pas de clé : ajoute-la ci-dessous.";
   }
 
   function fill(s) {
@@ -144,7 +158,7 @@
     var card = e.target.closest(".pc");
     if (!card) return;
     var id = card.dataset.id;
-    if (e.target.closest(".pc-head")) { card.classList.toggle("open"); return; }
+    if (e.target.closest(".pc-head")) { e.target.closest(".pc-head").setAttribute("aria-expanded", String(card.classList.toggle("open"))); return; }
     if (e.target.closest(".pc-add")) {
       var inp = card.querySelector(".pc-new"), v = inp.value.trim();
       if (!v) { toast("Colle d'abord une clé"); return; }
@@ -203,7 +217,7 @@
       $("addKeyValue").addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); onAddTop(); } });
       $("providerCards").addEventListener("click", onCardClick);
       $("providerCards").addEventListener("keydown", function (e) {
-        if ((e.key === "Enter" || e.key === " ") && e.target.classList.contains("pc-head")) { e.preventDefault(); e.target.closest(".pc").classList.toggle("open"); }
+        if ((e.key === "Enter" || e.key === " ") && e.target.classList.contains("pc-head")) { e.preventDefault(); e.target.click(); }
         if (e.key === "Enter" && e.target.classList.contains("pc-new")) { e.preventDefault(); e.target.closest(".pc").querySelector(".pc-add").click(); }
       });
       $("openEnvBtn").addEventListener("click", function () { window.HubDocs.openFolder("env"); });
