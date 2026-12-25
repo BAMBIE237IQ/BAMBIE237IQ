@@ -85,19 +85,22 @@ const UI = (() => {
       ['play', 'play', 'Voir comme une vraie appli'], ['export', 'share', 'Exporter ou partager'], ['tools', 'blocks', `Outils utilisés (${Store.project.tools.length})`],['pages', 'pages', 'Pages et écrans'], ['cms', 'comment', `Commentaires (${Store.page().comments.filter(c => !c.done).length})`],
       '-', ['paste', 'clipboard', 'Coller'], ['tidy', 'tidy', 'Ranger les écrans'], ['page', 'sliders', 'Réglages de la page'], ['help', 'help', 'Aide']], a => ({ play: () => Play.open(), export: () => Exp.menu(), pages: () => gotoSheet(), cms: commentsSheet, paste: () => Ed.pasteMenu(), tidy: Ed.tidy, page: () => openProps(true), help: () => help(), tools: () => toolsSheet() })[a]());
   }
-  /** Ce qui a servi à faire cette maquette : rempli par Claude, complétable à la main. */
+  /** Ce qui a servi à faire cette maquette : rempli par Claude, partie par partie. L'ajout à la main reste possible. */
   function toolsSheet(anchor) {
-    const list = Store.project.tools, KINDS = ['Skill', 'Plugin', 'Connecteur', 'Fichier', 'Lien'];
-    const groups = [...new Set([...KINDS, ...list.map(t => t.kind)])].map(k => {
-      const rows = list.map((t, i) => (t.kind !== k ? '' : `<div class="tr"><div><b>${esc(t.name)}</b><p>${esc(t.use)}</p></div><button class="ic" data-rm="${i}" aria-label="Retirer ${esc(t.name)}" title="Retirer">${ic('trash', 18)}</button></div>`)).join('');
+    const list = Store.project.tools, KINDS = ['Skill', 'Plugin', 'Connecteur', 'Fichier', 'Lien', 'Fait à la main'];
+    const PARTS = ['Logo', 'Style', 'Couleurs', 'Polices', 'Icônes', 'Images', 'Textes', 'Animation', 'Son', 'Contrôle', 'Construction'];
+    const part = t => t.part || 'Autres';
+    const swatches = u => [...new Set(String(u || '').match(/#[0-9a-f]{6}\b/gi) || [])].slice(0, 8).map(c => `<i class="sw" style="background:${c}" title="${c}"></i>`).join('');
+    const groups = [...new Set([...PARTS, ...list.map(part)])].map(k => {
+      const rows = list.map((t, i) => (part(t) !== k ? '' : `<div class="tr"><div><b>${esc(t.name)}</b> <small>${esc(t.kind)}</small>${t.status === 'echec' ? ' <small class="ko">n’a pas servi</small>' : ''}<p>${esc(t.use)}</p>${swatches(t.use)}</div><button class="ic" data-rm="${i}" aria-label="Retirer ${esc(t.name)}" title="Retirer">${ic('trash', 18)}</button></div>`)).join('');
       return rows ? `<div class="mh">${esc(k)}</div>${rows}` : '';
     }).join('');
-    pop({ title: 'Outils utilisés', anchor, big: true, html: `${groups || '<p class="tn">Rien n’est encore noté pour cette maquette.</p>'}
-      <div class="pad"><div class="mh">Ajouter un outil</div><select class="f" aria-label="Type">${KINDS.map(k => `<option>${k}</option>`).join('')}</select><input class="f" data-n aria-label="Nom" placeholder="Nom" maxlength="120"><input class="f" data-u aria-label="À quoi il a servi" placeholder="À quoi il a servi" maxlength="300"><button class="b" data-add>Ajouter</button></div>`,
+    pop({ title: 'Outils utilisés', anchor, big: true, html: `${groups || '<p class="tn">Rien n’est encore noté. Claude remplit cette liste quand il travaille sur la maquette.</p>'}
+      <details class="pad"><summary class="mh">Ajouter à la main</summary><select class="f" data-p aria-label="Partie">${PARTS.map(k => `<option>${k}</option>`).join('')}</select><select class="f" data-k aria-label="Type">${KINDS.map(k => `<option>${k}</option>`).join('')}</select><input class="f" data-n aria-label="Nom" placeholder="Nom" maxlength="120"><input class="f" data-u aria-label="À quoi il a servi" placeholder="À quoi il a servi" maxlength="300"><button class="b" data-add>Ajouter</button></details>`,
       wire(r) {
         const done = () => { Store.touch(); toolsSheet(anchor); };
         $$('[data-rm]', r).forEach(x => { x.onclick = () => { list.splice(+x.dataset.rm, 1); done(); }; });
-        $('[data-add]', r).onclick = () => { const name = $('[data-n]', r).value.trim(); if (!name) { toast('Écris le nom de l’outil.'); return; } list.push({ kind: $('select', r).value, name, use: $('[data-u]', r).value.trim() }); done(); };
+        $('[data-add]', r).onclick = () => { const name = $('[data-n]', r).value.trim(); if (!name) { toast('Écris le nom de l’outil.'); return; } list.push({ part: $('[data-p]', r).value, kind: $('[data-k]', r).value, name, use: $('[data-u]', r).value.trim() }); done(); };
       } });
   }
   function state() {
