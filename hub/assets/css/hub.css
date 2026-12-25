@@ -1,7 +1,7 @@
 /* hub.css — Hub Projets IA.
-   L'idée : une feuille blanche et un surligneur. Le jaune ne sert qu'à montrer ce qui compte :
-   la phrase qui répond à la question, la page ouverte, le mot-clé choisi et le bouton principal.
-   Couleurs : échelles « marqueur » et « encre » (UI Color Palette, OKLCH). Police : Archivo, servie par le Hub.
+   Palette ROUGE ET NOIR, choisie par Handy (demandé le 25/12/2026) : ne pas la changer.
+   Le rouge ne sert qu'à montrer ce qui compte : la page ouverte, le mot-clé choisi, le bouton principal
+   et, en teinte sombre, la phrase qui répond à la question. Police : Archivo, servie par le Hub.
    Espaces : 4 8 12 16 24 32 48 64. Arrondis : 6 (boutons, champs), 10 (cartes, fenêtres). */
 
 @font-face { font-family: "Archivo"; font-weight: 100 900; font-display: swap; src: url("../fonts/archivo.woff2") format("woff2"); }
@@ -10,30 +10,32 @@
   --police: "Archivo", "Segoe UI", system-ui, sans-serif;
   --mono: "Cascadia Code", "Cascadia Mono", Consolas, monospace;
   --chat-width: 44%;
-  --marque: #ffd93d; --marque-encre: #141923;
+  --marque: #e51c2c; --marque-survol: #c41622; --marque-appui: #a10e17; --marque-encre: #ffffff;
   --courbe: cubic-bezier(.2, .7, .2, 1);
 
-  --fond: #ffffff; --panneau: #f4f5f7; --relief: #ffffff; --survol: #ebedf0;
-  --trait: #dfe2e8; --trait-fort: #868e9c;
-  --texte: #141923; --doux: #474f5e; --pale: #5b616b;
-  --ok: #0f7a4f; --warn: #8a5a00; --err: #c02a1e;
-  --ombre: 0 12px 32px rgba(20, 25, 35, .16);
-  --voile: rgba(20, 25, 35, .45);
-}
-html[data-theme="sombre"] {
-  --fond: #121316; --panneau: #1a1b1f; --relief: #212227; --survol: #26282d;
-  --trait: #303238; --trait-fort: #757b86;
-  --texte: #f3f4f6; --doux: #bcc0c8; --pale: #9ca1ab;
-  --ok: #4cc38a; --warn: #f0b84b; --err: #ff8a7e;
+  --fond: #0b0b0b; --panneau: #141414; --relief: #1f1f1f; --survol: #262626;
+  --trait: #2c2c2c; --trait-fort: #7a7a7a;
+  --texte: #ffffff; --doux: #c8c8c8; --pale: #a8a8a8;
+  --rouge: #ff3d4a; --surligne: #6b1219; --surligne-encre: #ffffff;
+  --ok: #3ddc84; --warn: #ffc65c; --err: #ff6b6b;
   --ombre: 0 16px 40px rgba(0, 0, 0, .55);
   --voile: rgba(0, 0, 0, .6);
+}
+html[data-theme="clair"] {
+  --fond: #ffffff; --panneau: #f4f4f4; --relief: #ffffff; --survol: #ececec;
+  --trait: #dedede; --trait-fort: #8a8a8a;
+  --texte: #0b0b0b; --doux: #474747; --pale: #5c5c5c;
+  --rouge: #c41622; --surligne: #ffd3d6; --surligne-encre: #0b0b0b;
+  --ok: #0f7a4f; --warn: #8a5a00; --err: #b3121d;
+  --ombre: 0 12px 32px rgba(0, 0, 0, .16);
+  --voile: rgba(0, 0, 0, .45);
 }
 
 /* ---------- Base ---------- */
 *, *::before, *::after { box-sizing: border-box; }
 [hidden] { display: none !important; }
-html { color-scheme: light; -webkit-text-size-adjust: 100%; }
-html[data-theme="sombre"] { color-scheme: dark; }
+html { color-scheme: dark; -webkit-text-size-adjust: 100%; }
+html[data-theme="clair"] { color-scheme: light; }
 body {
   margin: 0; height: 100dvh; overflow: hidden; display: flex;
   background: var(--fond); color: var(--texte); font: 400 16px/1.5 var(--police); font-variant-numeric: tabular-nums;
@@ -73,8 +75,8 @@ button:disabled { cursor: default; opacity: .5; }
 .btn:hover:not(:disabled) { background: var(--panneau); border-color: var(--texte); }
 .btn:active:not(:disabled) { background: var(--survol); }
 .btn-primary { background: var(--marque); border-color: var(--marque); color: var(--marque-encre); font-weight: 700; }
-.btn-primary:hover:not(:disabled) { background: #f7cd1f; border-color: #f7cd1f; }
-.btn-primary:active:not(:disabled) { background: #ecc010; border-color: #ecc010; }
+.btn-primary:hover:not(:disabled) { background: var(--marque-survol); border-color: var(--marque-survol); }
+.btn-primary:active:not(:disabled) { background: var(--marque-appui); border-color: var(--marque-appui); }
 .btn-ghost { border-color: transparent; background: transparent; color: var(--doux); }
 .btn-ghost:hover:not(:disabled) { border-color: transparent; background: var(--survol); color: var(--texte); }
 .btn-sm { min-height: 32px; padding: 0 12px; font-size: 14px; }
@@ -218,7 +220,7 @@ select option, select optgroup { background: var(--relief); color: var(--texte);
 .rep-retour { display: none; }
 .rep-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-left: -12px; }
 .rep-bar [aria-pressed="true"] { color: var(--texte); }
-.rep-bar [aria-pressed="true"] .ic { fill: var(--marque); }
+.rep-bar [aria-pressed="true"] .ic { color: var(--rouge); fill: var(--rouge); }
 .rep-article { max-width: 72ch; outline: 0; }
 .rep-article > h2 { font-size: 28px; line-height: 1.2; font-weight: 800; letter-spacing: -.018em; text-wrap: balance; overflow-wrap: anywhere; }
 .rep-infos { display: flex; flex-wrap: wrap; align-items: center; gap: 0 16px; margin: 8px 0 24px; color: var(--pale); font-size: 14px; }
@@ -244,8 +246,8 @@ select option, select optgroup { background: var(--relief); color: var(--texte);
 
 /* Le surligneur : le trait suit la phrase de gauche à droite, ligne après ligne */
 mark {
-  margin: 0 -.12em; padding: .12em; border-radius: 2px; color: var(--marque-encre);
-  background: linear-gradient(var(--marque), var(--marque)) no-repeat 0 0 / 100% 100%; animation: surligne .7s var(--courbe) both;
+  margin: 0 -.12em; padding: .12em; border-radius: 2px; color: var(--surligne-encre);
+  background: linear-gradient(var(--surligne), var(--surligne)) no-repeat 0 0 / 100% 100%; animation: surligne .7s var(--courbe) both;
 }
 mark code { background: none; color: inherit; }
 .md code:has(> mark) { padding: 0; background: none; }
@@ -332,7 +334,7 @@ mark code { background: none; color: inherit; }
 .idea-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
 .idea-row h3 { font-size: 17px; line-height: 1.35; font-weight: 700; overflow-wrap: anywhere; }
 .idea-row.st-fait h3 { color: var(--doux); }
-.idea-row.visee h3 span { padding: 2px 5px; margin: 0 -5px; border-radius: 2px; color: var(--marque-encre); background: linear-gradient(var(--marque), var(--marque)) no-repeat 0 0 / 100% 100%; animation: surligne .7s var(--courbe) both; }
+.idea-row.visee h3 span { padding: 2px 5px; margin: 0 -5px; border-radius: 2px; color: var(--surligne-encre); background: linear-gradient(var(--surligne), var(--surligne)) no-repeat 0 0 / 100% 100%; animation: surligne .7s var(--courbe) both; }
 .idea-top select { flex: none; min-height: 32px; padding-top: 2px; padding-bottom: 2px; border-color: var(--trait); font-size: 14px; }
 .idea-meta { display: flex; flex-wrap: wrap; gap: 0 16px; margin-top: 4px; color: var(--pale); font-size: 14px; }
 .idea-txt { max-width: 72ch; margin-top: 12px; color: var(--doux); white-space: pre-line; overflow-wrap: anywhere; }
@@ -738,7 +740,7 @@ kbd { display: inline-block; padding: 1px 7px; border: 1px solid var(--trait-for
 /* ---------- Dictée (couleurs du Hub ; dans Handy elle garde les siennes) ---------- */
 :root {
   --dict-fond: var(--relief); --dict-encre: var(--texte); --dict-bord: var(--trait-fort); --dict-ombre: var(--ombre); --dict-rayon: 10px;
-  --dict-actif: var(--texte); --dict-actif-encre: var(--fond); --dict-voyant: #ff6b5e; --dict-police: "Archivo";
+  --dict-actif: var(--marque); --dict-actif-encre: var(--marque-encre); --dict-voyant: #ffffff; --dict-police: "Archivo";
 }
 
 /* ---------- Hub éteint (page ouverte depuis Handy) ---------- */
