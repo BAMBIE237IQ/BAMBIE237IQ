@@ -21,7 +21,7 @@ function homeSet(id, html) {
 }
 
 // ---------- Petits outils d'écriture ----------
-const homeShown = view => !navPrefs().hidden.includes(view);
+const homeShown = view => !navPrefs().hidden.includes(view === 'finance2' ? 'finance' : view);   // Finance est dans « Money »
 /** Rien à montrer : est-ce vraiment vide, ou le compte n'a-t-il pas encore tout envoyé ? */
 const homeEmpty = (loaded, text, button) => !loaded && (!authKnown || currentUser) ? '<p class="dj-empty">Chargement…</p>' : `<p class="dj-empty">${text}</p>${button || ''}`;
 /** « 1 client », « 2 clients » (en français, zéro reste au singulier). */
@@ -155,7 +155,7 @@ function homeMoves() {
         }
     }
     all.sort((a, b) => b.date.localeCompare(a.date) || b.i - a.i);
-    const title = ledgers.length === 2 ? 'Dashboard et Finance' : ledgers[0][1], open = `switchView('${ledgers[0][0]}')`;
+    const title = ledgers.length === 2 ? 'Money' : ledgers[0][1], open = `switchView('${ledgers[0][0]}')`;
     const rows = all.slice(0, 5).map(({ t, date, view, name, mk }) => {
         const [y, m] = mk.split('-').map(Number), inc = t.type === 'income';
         return homeRow({ k: 't' + t.id, click: `homeOpenMonth('${view}', ${y}, ${m - 1})`, main: escHtml(t.label || (inc ? 'Entrée' : 'Dépense')),

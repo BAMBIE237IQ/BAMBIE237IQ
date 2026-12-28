@@ -696,3 +696,10 @@ body.blur-amounts .compare-diff strong:hover {
     .modal.sub-modal { width: 100% !important; min-width: 0; max-width: 480px; max-height: calc(100dvh - 24px - env(safe-area-inset-bottom, 0px)); padding: 18px 16px; }
     .sub-modal > .modal-actions { position: sticky; bottom: -18px; margin: 20px -16px -18px !important; padding: 10px 16px calc(14px + env(safe-area-inset-bottom, 0px)); background: var(--bg-card); border-top: 1px solid var(--border); z-index: 2; }
 }
+
+/* Money : choix du carnet */
+.money-seg { display: flex; width: min(100%, 360px); margin: 0 auto 16px; border: 1px solid var(--border-light); border-radius: 8px; overflow: hidden; }
+.money-seg button { flex: 1; height: 42px; border: 0; background: transparent; color: var(--text-secondary); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.money-seg button + button { border-left: 1px solid var(--border-light); }
+.money-seg button.active { background: #333; color: #fff; }
+.money-seg button:focus-visible { outline: 2px solid #fff; outline-offset: -3px; }

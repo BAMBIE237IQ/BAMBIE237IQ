@@ -1,6 +1,6 @@
 // ==================== ORGANISER LES ONGLETS ====================
 // Ordre et visibilité des onglets (barre du haut sur PC + menu « Tous les onglets » sur mobile).
-// Préférence : S.navPrefs = { v: 2, order: ['today', 'weekly', ...], hidden: ['studio', ...] }
+// Préférence : S.navPrefs = { v: 3, order: ['today', 'weekly', ...], hidden: ['studio', ...] }
 // enregistrée avec le reste des données (Firebase + stockage local) : la même sur tous les appareils.
 
 let NAV_DEFAULT = null;          // ordre d'origine, lu dans le HTML au premier appel
@@ -24,10 +24,18 @@ function navPrefs() {
     let order = Array.isArray(p.order) ? p.order : [], hidden = Array.isArray(p.hidden) ? p.hidden : [];
     // Avant la version 2, « Journal de bord » et « Santé » étaient deux onglets : l'onglet commun
     // prend la place du premier des deux et reste visible si l'un des deux l'était.
-    if (p.v !== 2) {
+    if ((p.v || 1) < 2) {
         const c = order.indexOf('calendar'), f = order.indexOf('fitness');
         if (f >= 0 && (c < 0 || f < c)) order = order.filter(k => k !== 'calendar').map(k => (k === 'fitness' ? 'calendar' : k));
         if (!(hidden.includes('calendar') && hidden.includes('fitness'))) hidden = hidden.filter(k => k !== 'calendar');
+    }
+    // Version 3 : « Finance » rejoint « Dashboard » dans « Money », à la place du premier des deux, masqué seulement si les deux l'étaient
+    if ((p.v || 1) < 3) {
+        const a = order.indexOf('finance'), b = order.indexOf('finance2');
+        if (b >= 0 && (a < 0 || b < a)) order = order.filter(k => k !== 'finance').map(k => (k === 'finance2' ? 'finance' : k));
+        order = order.filter(k => k !== 'finance2');
+        if (!(hidden.includes('finance') && hidden.includes('finance2'))) hidden = hidden.filter(k => k !== 'finance');
+        hidden = hidden.filter(k => k !== 'finance2');
     }
     return { order, hidden };
 }
@@ -63,7 +71,7 @@ function applyNavPrefs() {
 }
 
 function saveNavPrefs(order, hidden) {
-    S.navPrefs = { v: 2, order, hidden };
+    S.navPrefs = { v: 3, order, hidden };
     try { localStorage.setItem('handyNavPrefs', JSON.stringify(S.navPrefs)); } catch (e) {}
     save();
     applyNavPrefs();

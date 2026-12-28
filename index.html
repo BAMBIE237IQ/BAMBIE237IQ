@@ -75,16 +75,12 @@
                 Habit Tracker
             </button>
             <button class="nav-tab" data-view="finance" onclick="switchView('finance')">
-                <span class="material-icons-outlined">donut_large</span>
-                Dashboard
+                <span class="material-icons-outlined">account_balance_wallet</span>
+                Money
             </button>
             <button class="nav-tab" data-view="subscriptions" onclick="switchView('subscriptions')">
                 <span class="material-icons-outlined">subscriptions</span>
                 Abonnements
-            </button>
-            <button class="nav-tab" data-view="finance2" onclick="switchView('finance2')">
-                <span class="material-icons-outlined">account_balance_wallet</span>
-                Finance
             </button>
             <button class="nav-tab" data-view="calendar" onclick="switchView('calendar')">
                 <span class="material-icons-outlined">format_list_bulleted</span>
@@ -331,6 +327,11 @@
 
         <!-- ===== FINANCE VIEW ===== -->
         <div id="financeView" class="view">
+            <!-- Money : les deux carnets, séparés (leurs comptes ne s'additionnent pas) -->
+            <div class="money-seg" role="group" aria-label="Carnet affiché">
+                <button type="button" data-ledger="finance" onclick="switchView('finance')">Dashboard</button>
+                <button type="button" data-ledger="finance2" onclick="switchView('finance2')">Finance</button>
+            </div>
             <!-- Month Selector -->
             <div class="period-selector">
                 <button class="period-nav" onclick="changeFinMonth(-1)"><span class="material-icons-outlined">chevron_left</span></button>
@@ -842,8 +843,8 @@
         </button>
         <button class="mobile-fab" onclick="openQuickAdd()" aria-label="Ajout rapide"><span class="material-icons-outlined">add</span></button>
         <button class="mobile-nav-item" onclick="switchView('finance')" id="mobNav-finance">
-            <span class="material-icons-outlined">donut_large</span>
-            <span>Dashboard</span>
+            <span class="material-icons-outlined">account_balance_wallet</span>
+            <span>Money</span>
         </button>
         <button class="mobile-nav-item" onclick="openMoreMenu()" id="mobNav-more" aria-haspopup="dialog">
             <span class="material-icons-outlined">menu</span>
@@ -977,9 +978,8 @@
                 <button onclick="closeMoreMenu();switchView('today')" data-view="today"><span class="material-icons-outlined">home</span>Accueil</button>
                 <button onclick="closeMoreMenu();switchView('weekly')" data-view="weekly"><span class="material-icons-outlined">view_week</span>Task Tracker</button>
                 <button onclick="closeMoreMenu();switchView('monthly')" data-view="monthly"><span class="material-icons-outlined">calendar_month</span>Habit Tracker</button>
-                <button onclick="closeMoreMenu();switchView('finance')" data-view="finance"><span class="material-icons-outlined">donut_large</span>Dashboard</button>
+                <button onclick="closeMoreMenu();switchView('finance')" data-view="finance"><span class="material-icons-outlined">account_balance_wallet</span>Money</button>
                 <button onclick="closeMoreMenu();switchView('subscriptions')" data-view="subscriptions"><span class="material-icons-outlined">subscriptions</span>Abonnements</button>
-                <button onclick="closeMoreMenu();switchView('finance2')" data-view="finance2"><span class="material-icons-outlined">account_balance_wallet</span>Finance</button>
                 <button onclick="closeMoreMenu();switchView('calendar')" data-view="calendar"><span class="material-icons-outlined">format_list_bulleted</span>Journal et santé</button>
                 <button onclick="closeMoreMenu();switchView('vault')" data-view="vault"><span class="material-icons-outlined">video_library</span>Reels Vault</button>
                 <button onclick="closeMoreMenu();switchView('factures')" data-view="factures"><span class="material-icons-outlined">bolt</span>Factures</button>

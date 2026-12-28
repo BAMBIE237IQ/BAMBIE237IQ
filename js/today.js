@@ -158,7 +158,7 @@ function openQuickAdd() {
     document.getElementById('qaDate').value = localDateStr(new Date());
     document.getElementById('qaJust').value = '';
     updateQaDateLabel();
-    document.getElementById('qaTitle').textContent = S.currentView === 'finance2' ? 'Nouvelle transaction · Finance' : 'Nouvelle transaction · Dashboard';
+    document.getElementById('qaTitle').textContent = S.currentView === 'finance2' ? 'Nouvelle transaction · Money · Finance' : 'Nouvelle transaction · Money · Dashboard';
     setQaType('expense');
     document.getElementById('qaOverlay').classList.add('active');
 }

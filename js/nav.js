@@ -28,11 +28,11 @@ function switchView(v) {
     if (v === 'calendar' || v === 'fitness') { setDayPane(v === 'fitness' ? 'sante' : 'journal'); v = 'calendar'; }
     // Mobile nav update
     document.querySelectorAll('.mobile-nav-item').forEach(el => el.classList.remove('active'));
-    let targetNav = v;
+    let targetNav = v === 'finance2' ? 'finance' : v;      // les deux carnets sont dans l'onglet « Money »
     // Onglets absents de la barre du bas -> le bouton "Plus" s'allume
     const activeMobNav = document.getElementById('mobNav-' + targetNav) || document.getElementById('mobNav-more');
     if (activeMobNav) activeMobNav.classList.add('active');
-    document.querySelectorAll('.more-list button').forEach(b => b.classList.toggle('active', b.dataset.view === v));
+    document.querySelectorAll('.more-list button').forEach(b => b.classList.toggle('active', b.dataset.view === targetNav));
 
     S.currentView = v;
     document.body.classList.toggle('hub-full', v === 'hub' || v === 'maquettes');
@@ -60,12 +60,7 @@ function switchView(v) {
     const logo = document.getElementById('mainLogo');
     if(logo) logo.classList.remove('menu-open');
     
-    if (v === 'finance' || v === 'finance2') {
-        const titleEl = document.querySelector('#financeView .section-title');
-        if (titleEl) {
-            titleEl.innerHTML = v === 'finance' ? '<span class="material-icons-outlined">account_balance_wallet</span> Dashboard Financier' : '<span class="material-icons-outlined">query_stats</span> Finance Pro';
-        }
-    }
+    document.querySelectorAll('.money-seg button').forEach(b => { const on = b.dataset.ledger === v; b.classList.toggle('active', on); b.setAttribute('aria-pressed', on); });
     
     renderAll();
     if (v === 'maquettes' && typeof mqFocus === 'function') mqFocus();

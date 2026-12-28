@@ -7,8 +7,8 @@
 // Une note effacée pour toujours devient { purged: true, updatedAt } pour ne pas revenir depuis un autre appareil.
 const NB_KEY = 'handy-notes', NB_DIRTY_KEY = 'handy-notes-dirty';
 const NOTE_SECTIONS = {
-    today: 'Accueil', weekly: 'Task Tracker', monthly: 'Habit Tracker', finance: 'Dashboard',
-    subscriptions: 'Abonnements', finance2: 'Finance', calendar: 'Journal et santé', fitness: 'Santé',
+    today: 'Accueil', weekly: 'Task Tracker', monthly: 'Habit Tracker', finance: 'Money · Dashboard',
+    subscriptions: 'Abonnements', finance2: 'Money · Finance', calendar: 'Journal et santé', fitness: 'Santé',
     vault: 'Reels Vault'
 };
 const NB_COLORS = { '': 'Aucune', red: '#ff5a66', amber: '#f5b544', green: '#3ddc84', teal: '#2ec4c4', blue: '#5b9dff', violet: '#a37bff', pink: '#ff7ac6' };
