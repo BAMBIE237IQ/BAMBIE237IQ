@@ -2,10 +2,10 @@
 // Fabrique des Reels « émotion » : une image (ou quelques images dessinées, image par image),
 // une musique coupée au bon moment avec fondus, un personnage dont la bouche suit ta voix,
 // des sous-titres placés où tu veux, animés, avec des écritures fantaisie. Export vidéo (MP4 si possible).
-// Fichiers (images, musiques, voix) : gardés sur l'appareil (IndexedDB), trop lourds pour la base.
+// Fichiers (images, musiques, voix) : une copie sur chaque appareil (IndexedDB), synchronisée par studio-sync.js.
 // Projets, prompts, clés API : Firebase « studio » (privé), donc les mêmes sur téléphone et PC.
 
-let ST = { keys: {}, prompts: {}, projects: {} };
+let ST = { keys: {}, prompts: {}, projects: {}, files: {} };
 let stLoaded = false;             // les projets du compte sont-ils arrivés ? (l'accueil affiche « Chargement… » avant)
 let stRef = null, stTab = 'projects', stOpenId = null, stPanel = 'scenes', stSelSub = null, stT = 0, stPlay = null, stRec = null;
 const ST_MEDIA = {}, stBlobs = {}, stUrls = {}, stImgs = {}, stBufs = {}, stEnv = {}, stPeaksC = {};
@@ -30,7 +30,7 @@ function stSet(path, val) {
         firebase.database().ref('studio/' + path).set(val === undefined ? null : JSON.parse(JSON.stringify(val))).catch(err => toast('⚠️ Studio pas enregistré en ligne : ' + (err && err.code || err)));
     }
 }
-try { const c = JSON.parse(localStorage.getItem('handy-studio')); if (c) ST = { keys: c.keys || {}, prompts: c.prompts || {}, projects: c.projects || {} }; } catch (e) {}
+try { const c = JSON.parse(localStorage.getItem('handy-studio')); if (c) ST = { keys: c.keys || {}, prompts: c.prompts || {}, projects: c.projects || {}, files: c.files || {} }; } catch (e) {}
 function attachStudioSync() {
     if (typeof firebase === 'undefined' || !firebase.apps.length) return;
     if (stRef) stRef.off('value');
@@ -38,12 +38,13 @@ function attachStudioSync() {
     stRef.on('value', snap => {
         const d = snap.val() || {};
         const editing = stOpenId && ST.projects[stOpenId];
-        ST = { keys: d.keys || {}, prompts: d.prompts || {}, projects: d.projects || {} };
+        ST = { keys: d.keys || {}, prompts: d.prompts || {}, projects: d.projects || {}, files: d.files || {} };
         stLoaded = true;
         if (editing && stSaveTimer) ST.projects[stOpenId] = editing;   // ne pas écraser ce que tu es en train de modifier
         try { localStorage.setItem('handy-studio', JSON.stringify(ST)); } catch (e) {}
         if (S.currentView === 'studio' && !stPlay && !document.querySelector('#studioView :focus')) renderStudio();
         homeTouch();
+        stSync();
     }, err => console.warn('Studio', err && err.code));
 }
 
@@ -106,6 +107,7 @@ async function stAddMedia(file, kind) {
     }
     try { await stDbDo('readwrite', s => s.put(rec)); } catch (e) { toast('Mémoire de l’appareil pleine'); return null; }
     stBlobs[id] = file; const { blob, ...m } = rec; ST_MEDIA[id] = m;
+    stSync();
     return id;
 }
 async function stImport(files, kind) {
@@ -127,10 +129,9 @@ function stPickFiles(kind, cb) {
 async function stDelMedia(id) {
     const m = ST_MEDIA[id]; if (!m) return;
     const used = Object.values(ST.projects || {}).filter(P => JSON.stringify(P).includes(id)).map(P => P.name);
-    if (!confirm(`Supprimer « ${m.name} » de cet appareil ?${used.length ? `\nIl est utilisé dans : ${used.join(', ')}` : ''}`)) return;
-    await stDbDo('readwrite', s => s.delete(id));
-    delete ST_MEDIA[id]; delete stBlobs[id]; delete stBufs[id]; delete stImgs[id];
-    if (stUrls[id]) { URL.revokeObjectURL(stUrls[id]); delete stUrls[id]; }
+    if (!confirm(`Supprimer « ${m.name} » de tous tes appareils ?${used.length ? `\nIl est utilisé dans : ${used.join(', ')}` : ''}`)) return;
+    await stForget(id);
+    if ((ST.files || {})[id]) { stSet('files/' + id, { del: Date.now() }); if (stSyncUser()) stCloud('DELETE', id).catch(() => {}); }
     renderStudio();
 }
 function stMediaList(kind) { return Object.values(ST_MEDIA).filter(m => m.kind === kind).sort((a, b) => b.at - a.at); }
@@ -226,7 +227,7 @@ function stDrawScene(ctx, s, local, W, H, alpha, t) {
         const g = ctx.createLinearGradient(0, -H / 2, 0, H / 2); g.addColorStop(0, '#2b2d42'); g.addColorStop(1, '#0d0d10');
         ctx.fillStyle = g; ctx.fillRect(-W / 2, -H / 2, W, H);
         ctx.fillStyle = 'rgba(255,255,255,.4)'; ctx.font = `700 ${W * .038}px Figtree, sans-serif`; ctx.textAlign = 'center';
-        ctx.fillText(id ? 'Image absente sur cet appareil' : '+ Ajoute une image (onglet Images)', 0, 0);
+        ctx.fillText(id ? stMissing(id, 'L’image arrive…', 'Image absente sur cet appareil') : '+ Ajoute une image (onglet Images)', 0, 0);
     }
     ctx.restore();
     ctx.save(); ctx.globalAlpha = alpha;
@@ -446,14 +447,14 @@ document.addEventListener('change', e => { if (e.target.closest && e.target.clos
 function renderStudio() {
     const v = document.getElementById('studioView'); if (!v) return;
     stLoadFonts();
-    if (!stMediaLoaded) { v.innerHTML = '<p class="st-empty">Chargement…</p>'; stLoadMedia().then(renderStudio); return; }
+    if (!stMediaLoaded) { v.innerHTML = '<p class="st-empty">Chargement…</p>'; stLoadMedia().then(() => { renderStudio(); stSync(); }); return; }
     if (stOpenId && ST.projects[stOpenId]) { renderStudioEditor(v); return; }
     stOpenId = null;
     const tabs = [['projects', 'movie', 'Projets'], ['images', 'image', 'Images'], ['music', 'library_music', 'Musiques'], ['voice', 'mic', 'Voix'], ['prompts', 'auto_awesome', 'Prompts'], ['keys', 'key', 'Clés API']];
     v.innerHTML = `<div class="section-header"><div><h2 class="section-title"><span class="material-icons-outlined">movie_filter</span> Studio vidéo</h2>
         <p class="st-sub">Une image, une musique qui touche, un personnage qui parle, des sous-titres. Export en vidéo pour Instagram / TikTok.</p></div></div>
         <div class="st-tabs">${tabs.map(([k, i, l]) => `<button class="${stTab === k ? 'active' : ''}" onclick="stTab='${k}';renderStudio()"><span class="material-icons-outlined">${i}</span>${l}</button>`).join('')}</div>
-        <div class="st-tabbody">${({ projects: stProjectsHtml, images: stImagesHtml, music: () => stAudioHtml('music'), voice: () => stAudioHtml('voice'), prompts: stPromptsHtml, keys: stKeysHtml })[stTab]()}</div>`;
+        <div class="st-tabbody">${({ projects: stProjectsHtml, images: stImagesHtml, music: () => stAudioHtml('music'), voice: () => stAudioHtml('voice'), prompts: stPromptsHtml, keys: stKeysHtml })[stTab]()}</div>${stSyncHtml()}`;
 }
 function stProjectsHtml() {
     const list = Object.values(ST.projects || {}).filter(Boolean).sort((a, b) => (b.at || 0) - (a.at || 0));
@@ -467,7 +468,7 @@ function stProjectsHtml() {
         <div class="st-pinfo" onclick="stOpen('${P.id}')"><b>${escHtml(P.name)}</b><small>${P.style === 'still' ? 'Image + musique' : 'Scène parlée'} · ${stFmt(stTotal(P))} · ${P.subs.length} sous-titre${P.subs.length > 1 ? 's' : ''}</small></div>
         <button class="icon-btn" onclick="stDupProject('${P.id}')" title="Dupliquer"><span class="material-icons-outlined">content_copy</span></button>
         <button class="icon-btn" onclick="stDelProject('${P.id}')" title="Supprimer"><span class="material-icons-outlined">delete</span></button></div>`; }).join('')}</div>` : '<p class="st-empty">Choisis un style ci-dessus pour commencer ta première vidéo.</p>'}
-    <p class="st-note"><span class="material-icons-outlined">info</span> Tes images, musiques et voix restent sur cet appareil (elles sont trop lourdes pour la synchro). Les projets, prompts et clés sont les mêmes sur téléphone et PC.</p>`;
+`;
 }
 function stImagesHtml() {
     const imgs = stMediaList('image'), prompts = Object.values(ST.prompts || {}).filter(Boolean);
@@ -494,7 +495,7 @@ function stAudioHtml(kind) {
         <button class="icon-btn" onclick="stDelMedia('${m.id}')" title="Supprimer"><span class="material-icons-outlined">delete</span></button></div>`).join('')}</div>`
         : `<p class="st-empty">${kind === 'music' ? 'Importe tes musiques (mp3, m4a, wav…). Dans chaque projet tu choisis le passage qui se joue et les fondus.' : 'Importe ou enregistre la voix de ton personnage. Sa bouche bougera toute seule au rythme de la voix.'}</p>`}`;
 }
-async function stRename(id, name) { const m = ST_MEDIA[id]; if (!m) return; m.name = name.trim().slice(0, 80) || m.name; await stDbDo('readwrite', s => s.put({ ...m, blob: stBlobs[id] })); }
+async function stRename(id, name) { const m = ST_MEDIA[id]; if (!m) return; m.name = name.trim().slice(0, 80) || m.name; await stDbDo('readwrite', s => s.put({ ...m, blob: stBlobs[id] })); if ((ST.files || {})[id]) stSet('files/' + id + '/name', m.name); }
 function stListenTo(id) {
     if (stListen) { stListen.a.pause(); const same = stListen.id === id; stListen = null; if (same) { renderStudio(); return; } }
     const a = new Audio(stUrl(id)); a.play(); a.onended = () => { stListen = null; renderStudio(); };
@@ -623,7 +624,7 @@ async function stAutoSubs(kind, idx) {
     if (kind === 'music') { id = P.music.id; from = +P.music.from || 0; offset = +P.music.at || 0; len = total - offset; }
     else { const v = P.voices[idx]; id = v.id; from = 0; offset = +v.at || 0; len = 0; }
     if (!id) { toast('Choisis d’abord le son'); return; }
-    const b = await stBuf(id); if (!b) { toast('Son absent sur cet appareil'); return; }
+    const b = await stBuf(id); if (!b) { toast(stMissing(id, 'Le son arrive, réessaie dans un instant', 'Son absent sur cet appareil')); return; }
     if (!len) len = b.duration;
     len = Math.min(len, b.duration - from, 300);
     toast('⏳ L’IA écoute et écrit les sous-titres…');
@@ -713,7 +714,7 @@ function stPanScenes(P) {
             <button class="icon-btn" onclick="stMoveScene(${i},-1)" ${i ? '' : 'disabled'} title="Monter"><span class="material-icons-outlined">arrow_upward</span></button>
             <button class="icon-btn" onclick="stDupScene(${i})" title="Dupliquer"><span class="material-icons-outlined">content_copy</span></button>
             <button class="icon-btn" onclick="stDelScene(${i})" ${P.scenes.length > 1 ? '' : 'disabled'} title="Supprimer"><span class="material-icons-outlined">delete</span></button></div>
-        <div class="st-frames">${s.imgs.map((id, j) => `<span class="st-frame">${stBlobs[id] ? `<img src="${stUrl(id)}" alt="">` : '<em>absente</em>'}<button onclick="stDelFrame(${i},${j})" title="Retirer">×</button></span>`).join('')}
+        <div class="st-frames">${s.imgs.map((id, j) => `<span class="st-frame">${stBlobs[id] ? `<img src="${stUrl(id)}" alt="">` : `<em>${stMissing(id, 'arrive…', 'absente')}</em>`}<button onclick="stDelFrame(${i},${j})" title="Retirer">×</button></span>`).join('')}
             <button class="st-frame st-frame-add" onclick="stPickFor(${i})"><span class="material-icons-outlined">add_photo_alternate</span>${s.imgs.length ? 'Image suivante' : 'Choisir l’image'}</button></div>
         ${s.imgs.length > 1 ? `<p class="st-hint">${s.imgs.length} images qui s’enchaînent en boucle (animation image par image).</p><div class="st-f"><span>Vitesse</span>${stNum(`scenes.${i}.fps`, s.fps, .5, 'images / s', .5)}</div>` : ''}
         <div class="st-f"><span>Durée</span>${stNum(`scenes.${i}.dur`, s.dur, .1, 's', .2)}</div>
@@ -759,7 +760,7 @@ function stPanMusic(P) {
         <div class="st-f"><span>Fondu à la fin</span>${stRange('music.fadeOut', m.fadeOut, 0, 8, .1, 's')}</div>
         <div class="st-row"><button class="btn" onclick="stSeek(Math.max(0,${+m.at}-.5));stTogglePlay()"><span class="material-icons-outlined">play_arrow</span> Écouter depuis le début de la musique</button>
         <button class="btn" onclick="stAutoSubs('music')"><span class="material-icons-outlined">auto_awesome</span> Sous-titres des paroles (IA)</button></div>`
-        : '<p class="st-hint">⚠️ Cette musique n’est pas sur cet appareil. Importe-la ici aussi.</p>') : '<p class="st-hint">Choisis une musique triste qui touche : tu pourras couper le bon passage et régler les fondus.</p>'}`;
+        : `<p class="st-hint">${stMissing(m.id, 'Cette musique arrive de ton autre appareil…', '⚠️ Cette musique n’est pas sur cet appareil. Importe-la ici aussi.')}</p>`) : '<p class="st-hint">Choisis une musique triste qui touche : tu pourras couper le bon passage et régler les fondus.</p>'}`;
 }
 function stSetMusic(id) {
     if (id === '__import') { stPickFiles('music', ids => { if (ids[0]) stSetMusic(ids[0]); else renderStudioPanel(); }); return; }

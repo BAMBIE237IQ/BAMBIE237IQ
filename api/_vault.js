@@ -165,7 +165,8 @@ export function vaultEmoji(name) {
 // s'il n'y a rien après, un mot court écrit AVANT le lien compte aussi.
 export function vaultParse(text) {
   const src = String(text || '');
-  const re = /(https?:\/\/[^\s<>"']+|(?<![\w.@/])(?:www\.)?(?:vm\.|vt\.)?(?:tiktok|instagram|youtube|youtu|facebook|fb|pinterest|pin|vimeo|x|twitter|threads|snapchat|t)\.(?:com|be|watch|net|it|co|fr)\/[^\s<>"']+)/gi;
+  // Un lien s'arrête à un espace ou au « http » du lien suivant : des liens collés l'un contre l'autre sont séparés tout seuls.
+  const re = /(https?:\/\/(?:(?!https?:\/\/)[^\s<>"'])+|(?<![\w.@/])(?:www\.)?(?:vm\.|vt\.)?(?:tiktok|instagram|youtube|youtu|facebook|fb|pinterest|pin|vimeo|x|twitter|threads|snapchat|t)\.(?:com|be|watch|net|it|co|fr)\/(?:(?!https?:\/\/)[^\s<>"'])+)/gi;
   const hits = [];
   let m;
   while ((m = re.exec(src))) hits.push({ raw: m[0], start: m.index, end: m.index + m[0].length });

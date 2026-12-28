@@ -1,0 +1,11 @@
+{
+  // Studio vidéo de Handy : fichiers partagés entre appareils, dans Cloudflare KV (1 Go gratuit)
+  // Publier : node ../../tools/wrangler4/node_modules/wrangler/bin/wrangler.js deploy  (depuis ce dossier)
+  "name": "handy-studio-media",
+  "main": "index.js",
+  "compatibility_date": "2026-10-12",
+  "workers_dev": true,
+  "kv_namespaces": [{ "binding": "FILES", "id": "b78c17a9c0f3441a885fceea550a1959" }],
+  "vars": { "PROJECT": "bambie237iq" }
+  // secret OWNER_EMAIL = le compte Google de Handy (« wrangler secret put OWNER_EMAIL »)
+}

@@ -63,6 +63,7 @@ function switchView(v) {
     document.querySelectorAll('.money-seg button').forEach(b => { const on = b.dataset.ledger === v; b.classList.toggle('active', on); b.setAttribute('aria-pressed', on); });
     
     renderAll();
+    if (v === 'studio') stSync();
     if (v === 'maquettes' && typeof mqFocus === 'function') mqFocus();
 }
 

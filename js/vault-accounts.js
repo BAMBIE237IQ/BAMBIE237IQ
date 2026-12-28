@@ -77,7 +77,7 @@ function renderVaultAccounts() {
 function vaultAccSave(now) {
     const v = id => document.getElementById(id);
     const user = s => String(s || '').trim().replace(/^@/, '').replace(/^https?:\/\/(www\.)?(instagram|tiktok)\.com\/@?/i, '').replace(/\/.*$/, '');
-    const urls = (v('vaccLists').value || '').split(/\s+/).map(s => s.trim()).filter(s => /^https?:\/\//.test(s)).slice(0, 30);
+    const urls = (v('vaccLists').value || '').replace(/https?:\/\//g, ' $&').split(/[\s,;]+/).map(s => s.trim()).filter(s => /^https?:\/\//.test(s)).slice(0, 30);
     const acc = {
         instagram: { on: v('vaccIgOn').checked, user: user(v('vaccIgUser').value) },
         youtube: { on: v('vaccYtOn').checked, liked: v('vaccYtLiked').checked, later: v('vaccYtLater').checked },
@@ -98,7 +98,7 @@ function vaultLinksFromText(t) {
     const out = new Map();
     const add = u => { u = u.replace(/\\\//g, '/').replace(/&amp;/g, '&').replace(/["'<>\\,)]+$/, ''); const k = vaultUrlKey(u); if (!out.has(k)) out.set(k, u); };
     // TikTok : les liens du fichier sont du type tiktokv.com/share/video/123… : on garde l'identifiant
-    (t.match(/https?:\\?\/\\?\/(?:www\.|m\.|vm\.)?tiktokv?\.com\\?\/[^\s"'<>]+/gi) || []).forEach(u => { const id = u.match(/video\\?\/(\d{8,})/); if (id) add(`https://www.tiktok.com/@/video/${id[1]}`); });
+    (t.match(/https?:\\?\/\\?\/(?:www\.|m\.|vm\.)?tiktokv?\.com\\?\/(?:(?!https?:)[^\s"'<>])+/gi) || []).forEach(u => { const id = u.match(/video\\?\/(\d{8,})/); if (id) add(`https://www.tiktok.com/@/video/${id[1]}`); });
     (t.match(/https?:\\?\/\\?\/(?:www\.)?instagram\.com\\?\/(?:[\w.]+\\?\/)?(?:p|reels?|tv)\\?\/[\w-]+/gi) || []).forEach(add);
     (t.match(/https?:\\?\/\\?\/(?:www\.|m\.)?(?:youtube\.com\\?\/(?:watch\?v=|shorts\\?\/)|youtu\.be\\?\/)[\w-]{11}/gi) || []).forEach(add);
     return [...out.values()];
