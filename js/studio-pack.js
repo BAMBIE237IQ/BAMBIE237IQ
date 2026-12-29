@@ -36,18 +36,36 @@ async function stAddPack() {
 }
 /** Sur un de mes décors, la bouche se place toute seule sur le visage. */
 function stPackMouth(P, scene, id) {
-    const d = ST_PACK.find(x => x.id === id); if (!d || scene.imgs.length > 1) return;
-    scene.mouth = { on: true, ...d.mouth };
+    if (scene.imgs.length > 1) return;
+    const d = ST_PACK.find(x => x.id === id);
+    if (!d) { if (scene.mouth.pack) scene.mouth = { on: false, x: .5, y: .45, size: .07 }; return; }      // autre image : pas de bouche en l'air
+    scene.mouth = { on: true, pack: d.id, ...stPackPlace(P, d) };
     P.mouthStyle.color = '#1c1517'; if (!P.voices.length) P.mouthStyle.music = true;
+}
+/** Place de la bouche dans la vidéo : le décor (1080 x 1920) est recadré en 4:5 et en carré. */
+function stPackPlace(P, d) {
+    const [W, H] = stDims(P), r = Math.max(W / 1080, H / 1920);
+    return { x: .5 + (d.mouth.x - .5) * 1080 * r / W, y: .5 + (d.mouth.y - .5) * 1920 * r / H, size: d.mouth.size * 1080 * r / W };
+}
+/** Changement de format : la bouche des décors revient sur le visage. */
+function stPackRatio(P) { P.scenes.forEach(s => { const d = s.mouth && s.mouth.pack && ST_PACK.find(x => x.id === s.mouth.pack && s.imgs[0] === x.id); if (d) Object.assign(s.mouth, stPackPlace(P, d)); }); }
+const stSing = {};
+/** Volume lissé sur 0,1 s environ, gardé en mémoire pour chaque son. */
+function stSingCurve(id, env) {
+    if (stSing[id] && stSing[id].length === env.length) return stSing[id];
+    const E = new Float32Array(env.length); for (let i = 0; i < E.length; i++) { let v = 0, n = 0; for (let j = Math.max(0, i - 3); j <= Math.min(E.length - 1, i + 3); j++) { v += env[j]; n++; } E[i] = v / n; }
+    return stSing[id] = E;
 }
 /** Ouverture de la bouche quand le personnage chante : volume de la musique, ou mouvement régulier s'il n'y a pas de son. */
 function stSingLevel(P, t) {
     const m = P.music, env = m.id && stEnv[m.id];
     if (m.id && !env) { if (stBlobs[m.id]) stBuf(m.id).catch(() => {}); return 0; }
     if (!env) return Math.floor(t / .9) % 5 === 4 ? 0 : [.2, .7, .35, 1, .1, .6, .45][Math.floor(stRand(Math.floor(t * 6)) * 7)];
-    const lt = t - (+m.at || 0) + (+m.from || 0), k = Math.floor(lt * 60); if (t < (+m.at || 0) || k < 0 || k >= env.length) return 0;
-    let v = 0, n = 0; for (let i = Math.max(0, k - 3); i <= Math.min(env.length - 1, k + 3); i++) { v += env[i]; n++; }
-    return Math.max(0, Math.min(1, (v / n - .3) / .6));
+    const lt = t - (+m.at || 0) + (+m.from || 0), k = Math.floor(Math.floor(lt * 8) / 8 * 60); if (t < (+m.at || 0) || k < 0 || k >= env.length) return 0;
+    // Une chanson a un volume presque constant : on regarde ce qui monte et descend autour de cet instant (2 s), pas le volume lui-même. 8 positions par seconde au plus, comme un dessin animé.
+    const E = stSingCurve(m.id, env); let lo = 1, hi = 0; for (let i = Math.max(0, k - 60); i <= Math.min(E.length - 1, k + 60); i += 2) { lo = Math.min(lo, E[i]); hi = Math.max(hi, E[i]); }
+    if (hi < .08) return 0;
+    return Math.max(0, Math.min(1, ((E[k] - lo) / Math.max(.12, hi - lo) - .3) / .6));
 }
 
 // ---------- Télécharger une image ou un son (téléphone et PC) ----------

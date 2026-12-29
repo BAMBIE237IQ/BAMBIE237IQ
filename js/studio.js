@@ -442,7 +442,7 @@ function stBind(el) {
     const P = ST.projects[stOpenId]; if (!P) return;
     let v = el.type === 'checkbox' ? el.checked : el.value;
     if (el.dataset.t === 'num') { v = parseFloat(String(v).replace(',', '.')); if (isNaN(v)) return; if (el.dataset.min != null) v = Math.max(+el.dataset.min, v); }
-    stSetPath(P, el.dataset.k, v);
+    stSetPath(P, el.dataset.k, v); if (el.dataset.k === 'ratio') stPackRatio(P);
     const out = el.parentElement && el.parentElement.querySelector('output'); if (out) out.textContent = el.dataset.fmt === 'pct' ? Math.round(v * 100) + ' %' : el.dataset.fmt === 's' ? (+v).toFixed(1) + ' s' : v;
     stSave(); stRedraw(); stRenderTimeline();
     if (el.dataset.re) renderStudioPanel();
@@ -871,7 +871,7 @@ function stPanExport(P) {
     <div class="st-f"><span>Qualité</span>${stSel('bitrate', P.bitrate, [['5', 'Légère'], ['8', 'Haute (conseillé)'], ['14', 'Très haute']])}</div>
     ${stChk('noMusic', P.noMusic, 'Exporter sans la musique')}
     <p class="st-hint">Pratique si tu ajoutes le morceau officiel dans Instagram ou TikTok au moment de publier.</p>
-    <p class="st-hint">Durée totale : <b>${stFmt(stTotal(P))}</b> (somme des durées des images). Garde Handy ouvert à l’écran pendant l’export. Le fichier est un MP4, prêt pour Instagram et TikTok.</p>
+    <p class="st-hint">Durée totale : <b>${stFmt(stTotal(P))}</b> (somme des durées des images). Garde Handy ouvert à l’écran pendant l’export. Avec Chrome à jour, le fichier est un MP4, prêt pour Instagram et TikTok.</p>
     <button class="btn-primary" onclick="stExport()"><span class="material-icons-outlined">save_alt</span> Exporter la vidéo</button>`;
 }
 
