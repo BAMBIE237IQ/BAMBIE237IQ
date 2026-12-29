@@ -1,0 +1,102 @@
+[
+ {
+  "id": "decortoit",
+  "file": "toit.webp",
+  "name": "Toit de Douala la nuit",
+  "mouth": {
+   "x": 0.5,
+   "y": 0.6143,
+   "size": 0.0458
+  }
+ },
+ {
+  "id": "decorplage",
+  "file": "plage.webp",
+  "name": "Plage de Kribi au coucher du soleil",
+  "mouth": {
+   "x": 0.4444,
+   "y": 0.7164,
+   "size": 0.0458
+  }
+ },
+ {
+  "id": "decorpluie",
+  "file": "pluie.webp",
+  "name": "Sous la pluie, lampadaire",
+  "mouth": {
+   "x": 0.5185,
+   "y": 0.6135,
+   "size": 0.0443
+  }
+ },
+ {
+  "id": "decorbus",
+  "file": "bus.webp",
+  "name": "Dernier bus, côté fenêtre",
+  "mouth": {
+   "x": 0.5093,
+   "y": 0.6572,
+   "size": 0.0764
+  }
+ },
+ {
+  "id": "decormont",
+  "file": "mont.webp",
+  "name": "Mont Cameroun à l’aube",
+  "mouth": {
+   "x": 0.6574,
+   "y": 0.6805,
+   "size": 0.0413
+  }
+ },
+ {
+  "id": "decorchambre",
+  "file": "chambre.webp",
+  "name": "Chambre, lumière bleue",
+  "mouth": {
+   "x": 0.5516,
+   "y": 0.633,
+   "size": 0.0458
+  }
+ },
+ {
+  "id": "decorpirogue",
+  "file": "pirogue.webp",
+  "name": "Pirogue sur le Wouri",
+  "mouth": {
+   "x": 0.5,
+   "y": 0.689,
+   "size": 0.0434
+  }
+ },
+ {
+  "id": "decorbut",
+  "file": "but.webp",
+  "name": "Terrain vide, fin de match",
+  "mouth": {
+   "x": 0.5,
+   "y": 0.6831,
+   "size": 0.0458
+  }
+ },
+ {
+  "id": "decorcinema",
+  "file": "cinema.webp",
+  "name": "Salle de cinéma vide",
+  "mouth": {
+   "x": 0.5,
+   "y": 0.6598,
+   "size": 0.0526
+  }
+ },
+ {
+  "id": "decorkiosque",
+  "file": "kiosque.webp",
+  "name": "Le kiosque encore ouvert",
+  "mouth": {
+   "x": 0.5,
+   "y": 0.6661,
+   "size": 0.0397
+  }
+ }
+]

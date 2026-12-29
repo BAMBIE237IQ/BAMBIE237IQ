@@ -1,5 +1,5 @@
 /* ==================== STUDIO VIDÉO ==================== */
-#studioView { --st-gold: #f5b544; --st-gold-soft: rgba(245, 181, 68, .12); }
+#studioView, .st-picker, .st-export { --st-gold: #f5b544; --st-gold-soft: rgba(245, 181, 68, .12); }
 #studioView .section-title .material-icons-outlined { color: var(--st-gold); }
 .st-sub { margin: 4px 0 0; color: var(--text-secondary); font-size: 13.5px; }
 .st-tabs { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 14px 0; padding-bottom: 2px; }
@@ -147,6 +147,31 @@
 .st-bar { height: 8px; border-radius: 99px; background: rgba(255, 255, 255, .08); overflow: hidden; }
 .st-bar i { display: block; height: 100%; width: 0; background: var(--st-gold); transition: width .2s; }
 .st-export-box small { color: var(--text-secondary); font-size: 12.5px; text-align: center; }
+
+/* Vidéo rapide, fiche d'une image */
+.st-tile-open { display: block; width: 100%; height: 100%; padding: 0; border: none; background: none; cursor: pointer; }
+.st-big { display: block; width: auto; max-width: 100%; max-height: 56dvh; margin: 0 auto; border-radius: 10px; }
+#stImage .st-picker-box { width: min(420px, 100%); }
+#stQuick .st-picker-box { width: min(560px, 100%); scrollbar-width: thin; }
+#stQuick .st-row, #stImage .st-row { padding: 0; margin: 0; border: 0; background: none; box-shadow: none; }
+.st-qh { margin: 8px 0 -4px; font-size: 14px; font-weight: 800; }
+.st-strip { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; flex-shrink: 0; }
+.st-strip::-webkit-scrollbar { display: none; }
+.st-strip .st-tile { flex: 0 0 92px; }
+.st-qlist { flex-shrink: 0; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+.st-qrow { display: flex; align-items: center; gap: 8px; padding-right: 8px; }
+.st-qrow + .st-qrow { border-top: 1px solid var(--border); }
+.st-qrow.sel { background: var(--st-gold-soft, rgba(245, 181, 68, .12)); }
+.st-qrow label { flex: 1; min-width: 0; min-height: 48px; display: flex; align-items: center; gap: 12px; padding: 8px 12px; cursor: pointer; }
+.st-qrow input { width: 18px; height: 18px; flex-shrink: 0; accent-color: #f5b544; }
+.st-qrow span { min-width: 0; } .st-qrow b { display: block; font-size: 14px; overflow-wrap: anywhere; }
+.st-qrow small { color: var(--text-secondary); font-size: 12.5px; }
+.st-qdur { display: flex; gap: 8px; }
+.st-qdur button { flex: 1; min-height: 44px; border: 1px solid var(--border); border-radius: 6px; background: transparent; color: var(--text-primary); font: inherit; font-weight: 700; cursor: pointer; }
+.st-qdur button.active { border-color: #f5b544; color: #f5b544; }
+.st-qgo { min-height: 48px; justify-content: center; margin-top: 8px; }
+.st-qgo:disabled { opacity: .5; cursor: default; }
+#stQuick button:focus-visible, #stImage button:focus-visible, .st-tile-open:focus-visible { outline: 2px solid #f5b544; outline-offset: 2px; }
 
 @media (max-width: 900px) {
     .st-ed-grid { grid-template-columns: 1fr; }

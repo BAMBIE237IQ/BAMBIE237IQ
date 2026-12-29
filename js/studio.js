@@ -199,7 +199,7 @@ function stDrawFrame(ctx, P, t, W, H, boxes) {
         stDrawScene(ctx, cur.s, cur.local, W, H, 1, t);
         const td = +P.transDur || .25;
         if (P.trans === 'fade' && cur.i > 0 && cur.local < td) { const prev = P.scenes[cur.i - 1]; stDrawScene(ctx, prev, (+prev.dur || 0) + cur.local, W, H, 1 - cur.local / td, t); }
-        stDrawMouth(ctx, P, cur.s, t, W, H, boxes);
+        stDrawMouth(ctx, P, cur.s, t, W, H, boxes, cur.local);
     }
     P.subs.forEach(s => { if (t >= +s.start && t < +s.end) stDrawSub(ctx, s, t, W, H, boxes); });
     const fs = +P.fadeStart || 0, fe = +P.fadeEnd || 0; let k = 0;
@@ -208,16 +208,21 @@ function stDrawFrame(ctx, P, t, W, H, boxes) {
     if (k > 0) { ctx.globalAlpha = Math.min(1, k); ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; }
     ctx.restore();
 }
-function stDrawScene(ctx, s, local, W, H, alpha, t) {
-    const imgs = s.imgs || []; let id = imgs[0];
-    if (imgs.length > 1) id = imgs[Math.floor(Math.max(0, local) * Math.max(.5, +s.fps || 3)) % imgs.length];
-    const im = stImg(id);
+/** Zoom, glissement et tremblement de l'image à cet instant (la bouche suit le même mouvement). */
+function stMove(s, local, t, W) {
     const d = Math.max(.1, +s.dur || 1), p = Math.min(1, Math.max(0, local / d)), e = p * p * (3 - 2 * p);
     let sc = 1, dx = 0, dy = 0, rot = 0;
     if (s.motion === 'zoom-in') sc = 1 + .12 * e; else if (s.motion === 'zoom-out') sc = 1.12 - .12 * e;
     else if (s.motion === 'pan') { sc = 1.12; dx = (e - .5) * .09 * W; }
     else if (s.motion === 'shake') { const n = Math.floor(t * 12); dx = (stRand(n) - .5) * W * .012; dy = (stRand(n + 7) - .5) * W * .012; sc = 1.03; }
     if (s.boil) { const n = Math.floor(t * 8); dx += (stRand(n + 3) - .5) * W * .004; dy += (stRand(n + 11) - .5) * W * .004; rot = (stRand(n + 5) - .5) * .005; sc = Math.max(sc, 1.012); }
+    return { sc, dx, dy, rot };
+}
+function stDrawScene(ctx, s, local, W, H, alpha, t) {
+    const imgs = s.imgs || []; let id = imgs[0];
+    if (imgs.length > 1) id = imgs[Math.floor(Math.max(0, local) * Math.max(.5, +s.fps || 3)) % imgs.length];
+    const im = stImg(id);
+    const { sc, dx, dy, rot } = stMove(s, local, t, W);
     ctx.save(); ctx.globalAlpha = alpha;
     if (s.bw) ctx.filter = 'grayscale(1) contrast(1.06)';
     ctx.translate(W / 2 + dx, H / 2 + dy); ctx.rotate(rot); ctx.scale(sc, sc);
@@ -248,6 +253,7 @@ function stVoiceLevel(P, t) {
         const lt = t - (+v.at || 0);
         if (lt >= 0 && lt < env.length / 60) { any = true; lv = Math.max(lv, env[Math.floor(lt * 60)] || 0); }
     }
+    if (!any && P.mouthStyle.music) { any = true; lv = stSingLevel(P, t); }
     if (!any && P.mouthStyle.subs && !P.voices.length) {
         const s = P.subs.find(s => t >= +s.start && t < +s.end);
         if (s) { any = true; lv = [.1, .7, 1, .35, .85, .15, .6][Math.floor(stRand(Math.floor(t * 9)) * 7)]; }
@@ -255,10 +261,11 @@ function stVoiceLevel(P, t) {
     return any ? lv : 0;
 }
 function stMouthShape(lv, t) { if (lv < .12) return 'closed'; if (lv < .42) return 'mid'; return stRand(Math.floor(t * 7)) < .3 ? 'o' : 'open'; }
-function stDrawMouth(ctx, P, s, t, W, H, boxes) {
+function stDrawMouth(ctx, P, s, t, W, H, boxes, local) {
     const m = s.mouth; if (!m || !m.on) return;
     const ms = P.mouthStyle, sh = stMouthShape(stVoiceLevel(P, t), t);
-    const cx = m.x * W, cy = m.y * H, w = (+m.size || .06) * W;
+    const mv = stMove(s, local, t, W), ox = (m.x - .5) * W * mv.sc, oy = (m.y - .5) * H * mv.sc, co = Math.cos(mv.rot), si = Math.sin(mv.rot);
+    const cx = W / 2 + mv.dx + ox * co - oy * si, cy = H / 2 + mv.dy + ox * si + oy * co, w = (+m.size || .06) * W * mv.sc;
     if (boxes) boxes.push({ type: 'mouth', id: s.id, x: cx - w * .8, y: cy - w * .6, w: w * 1.6, h: w * 1.2 });
     ctx.save();
     if (ms.patch) { ctx.fillStyle = ms.patch; ctx.beginPath(); ctx.ellipse(cx, cy, w * .62, w * .42, 0, 0, 7); ctx.fill(); }
@@ -458,7 +465,8 @@ function renderStudio() {
 }
 function stProjectsHtml() {
     const list = Object.values(ST.projects || {}).filter(Boolean).sort((a, b) => (b.at || 0) - (a.at || 0));
-    return `<div class="st-templates">
+    return `<div class="st-row"><button class="btn-primary" onclick="stQuick()"><span class="material-icons-outlined">add</span> Nouvelle vidéo : une image et un son</button></div>
+    <div class="st-templates">
         <button class="st-tpl st-tpl-still" onclick="stNewProject('still')"><span class="st-tpl-art"><i></i></span><b>Style 1 · Image + musique</b><small>Une belle image qui bouge à peine (zoom lent, grain, vignette), une musique triste coupée au bon moment avec fondus, une phrase qui s’écrit.</small><em>+ Nouveau</em></button>
         <button class="st-tpl st-tpl-scene" onclick="stNewProject('scene')"><span class="st-tpl-art"><i></i></span><b>Style 2 · Scène parlée</b><small>2 ou 3 dessins image par image, ton personnage parle (sa bouche suit ta voix), puis la musique démarre et le texte au trait apparaît.</small><em>+ Nouveau</em></button>
     </div>
@@ -472,15 +480,15 @@ function stProjectsHtml() {
 }
 function stImagesHtml() {
     const imgs = stMediaList('image'), prompts = Object.values(ST.prompts || {}).filter(Boolean);
-    return `<div class="st-row"><button class="btn-primary" onclick="stPickFiles('image')"><span class="material-icons-outlined">upload</span> Importer des images</button></div>
+    return `<div class="st-row"><button class="btn-primary" onclick="stPickFiles('image')"><span class="material-icons-outlined">upload</span> Importer des images</button>${stPackButton()}</div>
     <div class="st-card st-gen">
         <b><span class="material-icons-outlined">auto_awesome</span> Créer une image avec l’IA</b>
         ${prompts.length ? `<select id="stGenPick" class="fin-input" onchange="if(this.value){document.getElementById('stGenPrompt').value=ST.prompts[this.value].text}"><option value="">Choisir un de mes prompts…</option>${prompts.map(p => `<option value="${p.id}">${escHtml(p.title)}</option>`).join('')}</select>` : ''}
-        <textarea id="stGenPrompt" class="fin-input" rows="3" placeholder="Décris l’image : ex. « petit personnage rond au casque, assis seul au bord d’une piscine la nuit, ville au loin, couleurs violettes, style dessin animé doux »"></textarea>
+        <textarea id="stGenPrompt" class="fin-input" rows="3" placeholder="Décris l’image : ex. « mon personnage au sweat jaune, assis seul au bord d’une piscine la nuit, ville au loin, couleurs violettes, aplats doux »"></textarea>
         <p class="st-hint">${stRefSel.size ? `🎯 ${stRefSel.size} image${stRefSel.size > 1 ? 's' : ''} de référence choisie${stRefSel.size > 1 ? 's' : ''} (ton personnage) : l’IA garde son style. ` : 'Astuce : touche ⭐ sur tes dessins ci-dessous pour que l’IA garde ton personnage. '}Format vertical 9:16.</p>
         <button class="btn-primary" id="stGenBtn" onclick="stGenImage()"><span class="material-icons-outlined">brush</span> Créer l’image</button>
     </div>
-    ${imgs.length ? `<div class="st-grid">${imgs.map(m => `<div class="st-tile ${stRefSel.has(m.id) ? 'ref' : ''}"><img src="${stUrl(m.id)}" alt="" loading="lazy"><span class="st-tile-name">${escHtml(m.name)}</span>
+    ${imgs.length ? `<div class="st-grid">${imgs.map(m => `<div class="st-tile ${stRefSel.has(m.id) ? 'ref' : ''}"><button class="st-tile-open" onclick="stImageSheet('${m.id}')" aria-label="Ouvrir ${escAttr(m.name)}"><img src="${stUrl(m.id)}" alt="" loading="lazy"></button><span class="st-tile-name">${escHtml(m.name)}</span>
         <button class="st-tile-ref" onclick="stToggleRef('${m.id}')" title="Référence pour l’IA (ton personnage)">⭐</button>
         <button class="st-tile-del" onclick="stDelMedia('${m.id}')" title="Supprimer"><span class="material-icons-outlined">close</span></button></div>`).join('')}</div>` : '<p class="st-empty">Aucune image pour l’instant. Importe tes dessins (personnage, décors, bouches…) ou crée-en avec l’IA.</p>'}`;
 }
@@ -492,6 +500,8 @@ function stAudioHtml(kind) {
         ${kind === 'voice' ? `<button class="btn ${stRec ? 'st-recording' : ''}" onclick="stRecord()"><span class="material-icons-outlined">${stRec ? 'stop_circle' : 'mic'}</span> ${stRec ? 'Arrêter l’enregistrement' : 'Enregistrer ma voix'}</button>` : ''}</div>
     ${list.length ? `<div class="st-alist">${list.map(m => `<div class="st-arow"><button class="icon-btn" onclick="stListenTo('${m.id}')"><span class="material-icons-outlined">${stListen && stListen.id === m.id ? 'stop' : 'play_arrow'}</span></button>
         <div class="st-ainfo"><input class="st-aname" value="${escAttr(m.name)}" onchange="stRename('${m.id}',this.value)" aria-label="Nom"><small>${stFmt(m.dur)} · ${(m.size / 1048576).toFixed(1)} Mo</small></div>
+        ${kind === 'music' ? `<button class="icon-btn" onclick="stQuick({ music: '${m.id}' })" title="Faire une vidéo avec ce son"><span class="material-icons-outlined">movie</span></button>` : ''}
+        <button class="icon-btn" onclick="stSaveFile('${m.id}')" title="Télécharger"><span class="material-icons-outlined">save_alt</span></button>
         <button class="icon-btn" onclick="stDelMedia('${m.id}')" title="Supprimer"><span class="material-icons-outlined">delete</span></button></div>`).join('')}</div>`
         : `<p class="st-empty">${kind === 'music' ? 'Importe tes musiques (mp3, m4a, wav…). Dans chaque projet tu choisis le passage qui se joue et les fondus.' : 'Importe ou enregistre la voix de ton personnage. Sa bouche bougera toute seule au rythme de la voix.'}</p>`}`;
 }
@@ -535,7 +545,7 @@ function stSeedPrompts() {
     [['Décor nuit mélancolique', 'Illustration verticale 9:16, ville la nuit vue d’un toit, ciel violet et rose, lumières douces, ambiance mélancolique et calme, style dessin animé doux, beaucoup d’espace vide en haut pour un texte.'],
     ['Décor noir et blanc pluie', 'Illustration verticale 9:16 en noir et blanc, chambre sombre devant une grande fenêtre, pluie, ville au loin, ombres douces, style dessin à l’encre, ambiance triste.'],
     ['Dessin au trait sur papier', 'Dessin simple au feutre noir sur papier gris clair, traits tremblés faits à la main, personnage bâton, perspective d’une chambre avec une porte ouverte, aucun texte, format vertical 9:16.'],
-    ['Mon personnage (fiche)', 'Mon personnage : petite tête ronde blanche, yeux mi-clos, casque audio noir, corps minimaliste gris. Garde exactement ce style et ces proportions.']]
+    ['Mon personnage (fiche)', 'Mon personnage : garçon à la peau brune, cheveux noirs en vanilles, yeux fermés et calmes, sweat à capuche jaune moutarde, pantalon bleu nuit, baskets blanches, petite radio rouge à côté de lui. Aplats de couleur sans contour, lumière douce sur le bord. Garde exactement ce style et ces proportions.']]
         .forEach(([title, text], i) => { const id = stId() + i; stSet('prompts/' + id, { id, title, text, at: Date.now() - i }); });
     renderStudio();
 }
@@ -746,7 +756,7 @@ function stPicker(title, cb) {
     ov.querySelector('#stPickImp').onclick = () => stPickFiles('image', ids => { ov.classList.remove('active'); if (ids.length) ids.forEach(cb); });
     ov.classList.add('active');
 }
-function stPickFor(i) { stPicker('Choisir l’image ' + (i + 1), id => stMut(P => P.scenes[i].imgs.push(id))); }
+function stPickFor(i) { stPicker('Choisir l’image ' + (i + 1), id => stMut(P => { P.scenes[i].imgs.push(id); stPackMouth(P, P.scenes[i], id); })); }
 
 function stPanMusic(P) {
     const list = stMediaList('music'), m = P.music, md = ST_MEDIA[m.id];
@@ -842,6 +852,7 @@ function stPanMouth(P) {
     <div class="st-f"><span>Cacher la bouche du dessin</span><select class="fin-input" onchange="stMut(P=>P.mouthStyle.patch=this.value==='custom'?'#ffffff':this.value)">
         <option value="" ${!ms.patch ? 'selected' : ''}>Non</option><option value="#ffffff" ${ms.patch === '#ffffff' ? 'selected' : ''}>Oui, visage blanc</option><option value="custom" ${ms.patch && ms.patch !== '#ffffff' ? 'selected' : ''}>Oui, autre couleur</option></select>
         ${ms.patch ? `<input type="color" data-k="mouthStyle.patch" value="${ms.patch}">` : ''}</div>
+    ${stChk('mouthStyle.music', ms.music, 'Le personnage chante : la bouche suit la musique')}
     ${stChk('mouthStyle.subs', ms.subs, 'Sans voix : la bouche bouge pendant les sous-titres')}
     <div class="st-row"><button class="btn" onclick="stTestMouth()"><span class="material-icons-outlined">record_voice_over</span> Voir la bouche parler</button></div>`;
 }
@@ -858,16 +869,44 @@ function stPanExport(P) {
     <div class="st-f"><span>Fondu du noir au début</span>${stRange('fadeStart', P.fadeStart, 0, 4, .1, 's')}</div>
     <div class="st-f"><span>Fondu au noir à la fin</span>${stRange('fadeEnd', P.fadeEnd, 0, 6, .1, 's')}</div>
     <div class="st-f"><span>Qualité</span>${stSel('bitrate', P.bitrate, [['5', 'Légère'], ['8', 'Haute (conseillé)'], ['14', 'Très haute']])}</div>
-    <p class="st-hint">Durée totale : <b>${stFmt(stTotal(P))}</b> (somme des durées des images). L’export se fait en temps réel : garde Handy ouvert à l’écran pendant ce temps. Fichier MP4 si ton navigateur le permet (Chrome récent), sinon WebM.</p>
+    ${stChk('noMusic', P.noMusic, 'Exporter sans la musique')}
+    <p class="st-hint">Pratique si tu ajoutes le morceau officiel dans Instagram ou TikTok au moment de publier.</p>
+    <p class="st-hint">Durée totale : <b>${stFmt(stTotal(P))}</b> (somme des durées des images). Garde Handy ouvert à l’écran pendant l’export. Le fichier est un MP4, prêt pour Instagram et TikTok.</p>
     <button class="btn-primary" onclick="stExport()"><span class="material-icons-outlined">save_alt</span> Exporter la vidéo</button>`;
 }
 
 // ---------- Export vidéo ----------
+/** Ancienne méthode, en temps réel : seulement pour les appareils sans WebCodecs. */
+async function stExportLive(P, W, H, c, mime, total, bar, info, cancelled) {
+    const ctx = c.getContext('2d');
+    const ac = new (window.AudioContext || window.webkitAudioContext)(); await ac.resume();
+    const dest = ac.createMediaStreamDestination();
+    const stream = new MediaStream([...c.captureStream(30).getVideoTracks(), ...dest.stream.getAudioTracks()]);
+    const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: (+P.bitrate || 8) * 1e6, audioBitsPerSecond: 192000 }), chunks = [];
+    rec.ondataavailable = e => e.data.size && chunks.push(e.data);
+    rec.start(500);
+    const sch = stSchedule(ac, dest, P.noMusic ? { ...P, music: { ...P.music, id: '' } } : P, 0);
+    await new Promise(res => {
+        const tick = () => {
+            const t = ac.currentTime - sch.start;
+            stDrawFrame(ctx, P, Math.max(0, Math.min(total, t)), W, H);
+            bar.style.width = Math.max(0, Math.min(100, t / total * 100)) + '%';
+            info.textContent = `${stFmt(Math.max(0, t))} / ${stFmt(total)} · garde cet écran ouvert`;
+            if (cancelled() || t >= total + .15) { res(); return; }
+            setTimeout(tick, 1000 / 45);
+        };
+        tick();
+    });
+    const stopped = new Promise(r => rec.onstop = r); rec.stop(); await stopped;
+    sch.nodes.forEach(n => { try { n.stop(); } catch (e) {} }); ac.close();
+    return new Blob(chunks, { type: mime.split(';')[0] });
+}
+
 async function stExport() {
     const P = stP(); if (!P) return; stStop();
     const types = ['video/mp4;codecs=avc1.640028,mp4a.40.2', 'video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
     const mime = window.MediaRecorder && types.find(t => MediaRecorder.isTypeSupported(t));
-    if (!mime) { toast('Ce navigateur ne sait pas créer de vidéo : utilise Chrome'); return; }
+    if (!mime && !window.VideoEncoder) { toast('Ce navigateur ne sait pas créer de vidéo : utilise Chrome'); return; }
     const ov = document.createElement('div'); ov.className = 'st-export';
     ov.innerHTML = `<div class="st-export-box"><b>Création de la vidéo…</b><div class="st-export-view"></div><div class="st-bar"><i></i></div><small class="st-export-info">Préparation…</small>
         <div class="st-row"><button class="btn" id="stExpCancel">Annuler</button></div></div>`;
@@ -877,29 +916,18 @@ async function stExport() {
     const [W, H] = stDims(P), c = document.createElement('canvas'); c.width = W; c.height = H; const ctx = c.getContext('2d');
     ov.querySelector('.st-export-view').appendChild(c);
     stDrawFrame(ctx, P, 0, W, H);
-    const ac = new (window.AudioContext || window.webkitAudioContext)(); await ac.resume();
-    const dest = ac.createMediaStreamDestination();
-    const stream = new MediaStream([...c.captureStream(30).getVideoTracks(), ...dest.stream.getAudioTracks()]);
-    const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: (+P.bitrate || 8) * 1e6, audioBitsPerSecond: 192000 }), chunks = [];
-    rec.ondataavailable = e => e.data.size && chunks.push(e.data);
     const total = stTotal(P), bar = ov.querySelector('.st-bar i'), info = ov.querySelector('.st-export-info');
-    rec.start(500);
-    const sch = stSchedule(ac, dest, P, 0);
-    await new Promise(res => {
-        const tick = () => {
-            const t = ac.currentTime - sch.start;
-            stDrawFrame(ctx, P, Math.max(0, Math.min(total, t)), W, H);
-            bar.style.width = Math.max(0, Math.min(100, t / total * 100)) + '%';
-            info.textContent = `${stFmt(Math.max(0, t))} / ${stFmt(total)} · garde cet écran ouvert`;
-            if (cancelled || t >= total + .15) { res(); return; }
-            setTimeout(tick, 1000 / 45);
-        };
-        tick();
-    });
-    const stopped = new Promise(r => rec.onstop = r); rec.stop(); await stopped;
-    sch.nodes.forEach(n => { try { n.stop(); } catch (e) {} }); ac.close();
+    let lock = null; try { lock = await navigator.wakeLock.request('screen'); } catch (e) {}      // l'écran reste allumé
+    const t0 = performance.now();
+    let blob = await stExportMp4(P, W, H, c, k => {
+        const left = k > .05 ? (performance.now() - t0) / k * (1 - k) / 1000 : 0;
+        bar.style.width = k * 100 + '%'; info.textContent = `${Math.round(k * 100)} %${left ? `, encore ${Math.ceil(left)} s environ` : ''}`;
+    }, () => cancelled).catch(e => { console.warn('Studio export', e); return null; });
+    if (!blob && !cancelled && mime) blob = await stExportLive(P, W, H, c, mime, total, bar, info, () => cancelled);
+    if (lock) lock.release().catch(() => {});
     if (cancelled) { ov.remove(); toast('Export annulé'); return; }
-    const blob = new Blob(chunks, { type: mime.split(';')[0] }), ext = mime.includes('mp4') ? 'mp4' : 'webm';
+    if (!blob) { ov.remove(); toast('La vidéo n’a pas pu être créée sur cet appareil. Essaie avec Chrome.'); return; }
+    const ext = blob.type.includes('mp4') ? 'mp4' : 'webm';
     const url = URL.createObjectURL(blob), name = (P.name || 'video').replace(/[\\/:*?"<>|]+/g, ' ').trim() + '.' + ext;
     const dl = () => { const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); };
     dl();
