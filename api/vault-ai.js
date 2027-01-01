@@ -276,7 +276,7 @@ export default async function handler(req, res) {
         if (settings.mediaFull) return res.status(200).json({ items: [], full: true });
         const items = (await fbGet('reelsVault/items')) || {};
         const todo = Object.entries(items)
-          .filter(([, it]) => it && it.url && !(it.media && it.media.url) && !it.mediaSkip && !(((it.mediaFail || {}).n || 0) >= 3 && Date.now() - ((it.mediaFail || {}).at || 0) < 24 * 3600e3))
+          .filter(([, it]) => it && it.url && /instagram|facebook|fb\.watch/.test(it.url) && !(it.media && it.media.url) && !it.mediaSkip && !(((it.mediaFail || {}).n || 0) >= 3 && Date.now() - ((it.mediaFail || {}).at || 0) < 24 * 3600e3))
           .sort((a, b) => (b[1].createdAt || 0) - (a[1].createdAt || 0));
         return res.status(200).json({ items: todo.slice(0, 1).map(([id, it]) => ({ id, url: it.url, platform: it.platform })), left: todo.length });
       }

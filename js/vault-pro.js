@@ -66,7 +66,7 @@ function renderVaultAi() {
             <div><b>${s.full}</b><span>écoutées et regardées</span></div>
             <div><b>${s.text}</b><span>rangées d'après le texte</span></div>
             <div><b>${s.none}</b><span>pas encore analysées</span></div>
-            <div title="Copies rangées dans Cloudflare R2 (10 Go gratuits)"><b>${s.saved}</b><span>copies sauvegardées${(st.mediaStats || {}).size ? ` · ${((st.mediaStats.size) / 1e9).toFixed(2)} Go / 10` : ''}${st.mediaFull ? ' · plein' : ''}</span></div>
+            <div title="Copies des vidéos Instagram, rangées dans Cloudflare (0,6 Go réservés, gratuit)"><b>${s.saved}</b><span>copies sauvegardées${(st.mediaStats || {}).size ? ` · ${((st.mediaStats.size) / 1e9).toFixed(2)} Go / 0,6` : ''}${st.mediaFull ? ' · plein' : ''}</span></div>
             ${s.fail ? `<button class="warn" onclick="closeVaultAi();setVaultFilter('fail')" title="Voir la liste"><b>${s.fail}</b><span>non téléchargeables · voir la liste</span></button>` : ''}
         </div>
         ${key ? `<div class="vai-row vai-sortrow">${vaultAutoSortBtn(true)}${s.noAlso ? `<button class="btn" onclick="vaultAutoSort(true)"${VSORT.running ? ' disabled' : ''}>🧩 Compléter les fiches de ${s.noAlso} vidéo${s.noAlso > 1 ? 's' : ''} (autres sujets, idée, étapes, outils)</button>` : ''}<button class="btn" onclick="closeVaultAi();setVaultFilter('ai')">🤖 Voir ce que l’IA a rangé</button></div>` : ''}

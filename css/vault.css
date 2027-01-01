@@ -103,9 +103,11 @@
 .qa-sheet.vault-sheet { max-width: 480px; }
 .vault-sheet-body { display: flex; flex-direction: column; gap: 14px; }
 .vs-player { position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: 16px; overflow: hidden; background: #000; }
-.vs-player.tall { aspect-ratio: 9 / 16; max-height: 58vh; width: auto; align-self: center; height: 58vh; }
+.vs-player.tall { aspect-ratio: 9 / 16; }
+.vs-rest { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .vs-player .vs-poster { position: absolute; inset: 0; aspect-ratio: auto; }
 .vs-player iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; z-index: 3; background: #000; }
+.vs-player iframe.ig { inset: 0 auto auto 0; width: 360px; height: 720px; transform-origin: 0 0; }
 .vs-play { position: absolute; z-index: 2; left: 50%; top: 50%; transform: translate(-50%, -50%); display: inline-flex; align-items: center; gap: 8px; height: 52px; padding: 0 22px 0 14px; border-radius: 999px; border: none; background: rgba(0, 0, 0, .66); color: #fff; font: inherit; font-size: 15px; cursor: pointer; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); box-shadow: 0 6px 24px rgba(0, 0, 0, .5); }
 .vs-play .material-icons-outlined { font-size: 30px; color: var(--brand-bright); }
 .vs-play:hover { background: rgba(0, 0, 0, .8); }
@@ -270,17 +272,21 @@
     .vault-fav { width: 38px; height: 38px; }
     .vault-playico { display: none; }
     .vault-tools .vault-sort { max-width: 42%; }
-    .vs-player.tall { height: 52vh; }
 }
 
 /* PC : fiche plus large, lecteur à gauche */
 @media (min-width: 769px) and (max-width: 1200px) { .vault-help-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (min-width: 900px) {
     .qa-sheet.vault-sheet { max-width: 900px; }
-    .vault-sheet-body { display: grid; grid-template-columns: minmax(0, 360px) minmax(0, 1fr); column-gap: 22px; row-gap: 14px; align-items: start; }
-    .vault-sheet-body > .vs-player { grid-column: 1; grid-row: 1 / span 8; position: sticky; top: 0; }
-    .vault-sheet-body:not(.filing) > :not(.vs-player) { grid-column: 2; }
-    .vault-sheet-body > .vs-player.tall { height: min(640px, 72vh); width: 100%; max-height: none; }
+    /* La vidéo reste en place, seul le texte à côté défile */
+    .qa-sheet.vault-sheet:not(.filing) { overflow: hidden; }
+    .vault-sheet-body:not(.filing) { --ph: min(760px, calc(100vh - 130px)); display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); column-gap: 20px; max-height: var(--ph); min-height: 0; }
+    .vault-sheet-body > .vs-player.tall { width: min(420px, 50cqw, calc(var(--ph) * 9 / 16)); align-self: start; }
+    .vault-sheet-body:not(.filing) > .vs-rest { max-height: var(--ph); min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+    .vault-sheet-body > .vs-rest::-webkit-scrollbar { display: none; }
+    .vault-sheet-body.wide:not(.filing) { display: flex; flex-direction: column; }
+    .vault-sheet-body.wide > .vs-player { flex: none; max-height: 55vh; }
+    .vault-sheet-body.wide > .vs-rest { flex: 1; }
     .qa-sheet.vault-sheet.filing { max-width: 520px; }
     .vault-sheet-body.filing { display: flex; }
     .vault-grid { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
@@ -322,7 +328,7 @@
 .vault-cathead-name { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; font-size: 18px; }
 .vault-cathead-name b { font-weight: 800; }
 
-.vault-split { --sh: max(480px, calc(100vh - 90px)); display: grid; grid-template-columns: minmax(300px, 36%) minmax(0, 1fr); gap: 14px; align-items: start; }
+.vault-split { scroll-margin-top: 12px; --sh: max(480px, calc(100vh - 90px)); display: grid; grid-template-columns: minmax(300px, 36%) minmax(0, 1fr); gap: 14px; align-items: start; }
 .vault-split > .card { height: var(--sh); display: flex; flex-direction: column; min-width: 0; padding: 0; overflow: hidden; position: sticky; top: 12px; }
 .vault-split-head { flex: none; display: flex; align-items: center; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--border); font-size: 15.5px; }
 .vault-split-head b { font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -331,16 +337,23 @@
 @media (min-width: 1550px) { .vault-split-list { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .vault-detail-head { flex: none; display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-bottom: 1px solid var(--border); }
 .vault-detail-head h2 { flex: 1; margin: 0; font-size: 16px; font-weight: 800; }
-.vault-sheet-body.inline { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 16px; scrollbar-width: thin; }
-@media (min-width: 900px) {
-    .vault-sheet-body.inline { grid-template-columns: minmax(0, 320px) minmax(0, 1fr); }
-    .vault-sheet-body.inline > .vs-player.tall { height: min(570px, calc(var(--sh) - 110px)); }
+.vault-detail { container-type: inline-size; }
+.vault-sheet-body.inline:not(.filing) { --ph: calc(var(--sh) - 94px); flex: 1; padding: 16px; max-height: none; }
+
+/* Téléphone : la fiche prend tout l'écran, la vidéo toute la largeur, collée en haut ; le texte défile dessous */
+@media (max-width: 899px) {
+    .qa-sheet.vault-sheet:not(.filing) { position: relative; max-width: none; height: 100dvh; max-height: none; padding: 0; border: none; border-radius: 0; gap: 0; overflow: hidden; }
+    .vault-sheet:not(.filing) > .qa-head { position: absolute; z-index: 5; top: calc(10px + env(safe-area-inset-top, 0px)); right: 10px; }
+    .vault-sheet:not(.filing) > .qa-head > :not(.icon-btn) { display: none; }
+    .vault-sheet:not(.filing) > .qa-head .icon-btn { width: 44px; height: 44px; border-radius: 50%; background: rgba(0, 0, 0, .6); color: #fff; }
+    .vault-sheet-body:not(.filing) { flex: 1; min-height: 0; gap: 0; }
+    .vault-sheet-body:not(.filing) > .vs-player { flex: none; border-radius: 0; aspect-ratio: auto; height: 56.25vw; }
+    .vault-sheet-body:not(.filing) > .vs-player.tall { height: min(177.78vw, calc(100dvh - 120px)); transition: height .28s ease; }
+    .vault-sheet-body.reading > .vs-player.tall { height: 42dvh; }
+    .vault-sheet-body:not(.filing) > .vs-rest { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 14px 16px calc(24px + env(safe-area-inset-bottom, 0px)); scrollbar-width: none; }
+    .vs-rest::-webkit-scrollbar { display: none; }
 }
-@media (min-width: 900px) and (max-width: 1250px) {
-    .vault-sheet-body.inline { display: flex; flex-direction: column; }
-    /* « position: static » laissait la vidéo sortir de son cadre et recouvrir toute la fiche (champs impossibles à toucher) */
-    .vault-sheet-body.inline > .vs-player.tall { position: relative; flex: none; align-self: center; height: 60vh; width: auto; max-width: 100%; aspect-ratio: 9 / 16; }
-}
+@media (prefers-reduced-motion: reduce) { .vault-sheet-body > .vs-player { transition: none !important; } }
 
 /* Bulle d'analyse en arrière-plan */
 .vault-bgchip { position: fixed; z-index: 9000; left: 50%; bottom: 18px; transform: translate(-50%, 20px); display: none; align-items: center; gap: 10px; max-width: calc(100vw - 24px); padding: 9px 10px 9px 14px; border-radius: 999px; background: #1b1b1d; border: 1px solid var(--border-light); box-shadow: 0 8px 30px rgba(0, 0, 0, .55); font-size: 13px; font-weight: 700; color: var(--text-primary); opacity: 0; transition: opacity .2s, transform .2s; }

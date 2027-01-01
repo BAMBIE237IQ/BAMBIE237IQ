@@ -124,11 +124,11 @@ function vaultEmbed(it, orig) {
     // copie sauvegardée dans Cloudflare R2 : lue en priorité (marche même si l'original a disparu)
     if (!orig && it.media && it.media.url) return { src: it.media.url, tall: !(vaultYoutubeId(url) && !/\/shorts\//.test(url)), copy: true };
     const yt = vaultYoutubeId(url);
-    if (yt) return { src: `https://www.youtube.com/embed/${yt}?rel=0`, tall: /\/shorts\//.test(url) };
+    if (yt) return { src: `https://www.youtube.com/embed/${yt}?autoplay=1&playsinline=1&rel=0&loop=1&playlist=${yt}`, tall: /\/shorts\//.test(url) };
     const tt = url.match(/tiktok\.com\/.*\/video\/(\d+)/);
-    if (tt) return { src: `https://www.tiktok.com/player/v1/${tt[1]}?music_info=1&description=1&rel=0`, tall: true };
+    if (tt) return { src: `https://www.tiktok.com/player/v1/${tt[1]}?autoplay=1&loop=1&music_info=0&description=0&rel=0`, tall: true };
     const ig = url.match(/instagram\.com\/(?:[\w.]+\/)?(p|reels?|tv)\/([\w-]+)/);
-    if (ig) return { src: `https://www.instagram.com/${ig[1] === 'p' ? 'p' : 'reel'}/${ig[2]}/embed`, tall: true };
+    if (ig) return { src: `https://www.instagram.com/${ig[1] === 'p' ? 'p' : 'reel'}/${ig[2]}/embed/`, tall: true, ig: true, post: ig[1] === 'p' };
     const vm = url.match(/vimeo\.com\/(\d+)/);
     if (vm) return { src: `https://player.vimeo.com/video/${vm[1]}`, tall: false };
     const pin = url.match(/pinterest\.[a-z.]+\/pin\/(?:[\w-]*--)?(\d+)/);
@@ -303,6 +303,7 @@ function vaultAddText(text, opts = {}) {
     });
 }
 
+const VAULT_SHORT = /\/(vm|vt)\.tiktok|tiktok\.com\/t\/|pin\.it|fb\.watch|facebook\.com\/share\//;   // liens raccourcis : le lecteur a besoin du vrai lien
 const vaultMetaBusy = new Set();
 async function vaultFetchMeta(id, force) {
     const it = VAULT.items[id];
@@ -319,7 +320,7 @@ async function vaultFetchMeta(id, force) {
         if (m.title && (force || !cur.title)) patch.title = m.title;
         if (m.author && (force || !cur.author)) patch.author = m.author;
         if (m.thumb) patch.thumb = m.thumb;
-        if (m.url && m.url !== cur.url && /\/(vm|vt)\.tiktok|pin\.it|fb\.watch/.test(cur.url)) patch.url = m.url;
+        if (m.url && m.url !== cur.url && VAULT_SHORT.test(cur.url)) patch.url = m.url;
         if (m.platform && m.platform !== 'web') patch.platform = m.platform;
         vaultSet('items/' + id, patch);
         if (S.currentView === 'vault') renderVaultGrid();
@@ -481,6 +482,11 @@ function vaultNoteInput(id, el) {
 }
 
 // ---------- Fiche d'une vidéo (lecteur + rangement) ----------
+/** PC : la vidéo se place tout de suite en haut de l'écran, sous la barre des onglets. */
+function vaultToTop() {
+    const sp = document.querySelector('.vault-split');
+    if (sp && vaultInline) sp.scrollIntoView({ block: 'start' });
+}
 function openVaultSheet(id, filing) {
     const it = VAULT.items[id];
     // PC : pas de fenêtre, la fiche s'affiche à droite et les autres vidéos se rangent sur le côté
@@ -491,9 +497,8 @@ function openVaultSheet(id, filing) {
         if (!it.seen) vaultSet(`items/${id}/seen`, true);
         renderVaultGrid(!sameAsBefore);
         if (!it.title) vaultFetchMeta(id);
-        if (!sameAsBefore && vaultEmbed(it)) vaultPlay();
-        const sp = document.querySelector('.vault-split');
-        if (sp && sp.getBoundingClientRect().top < 0) sp.scrollIntoView({ block: 'start', behavior: 'smooth' });
+        if (!sameAsBefore) vaultStart(id);
+        if (!sameAsBefore) { vaultToTop(); setTimeout(vaultToTop, 350); }
         return;
     }
     vaultInline = false;
@@ -505,28 +510,65 @@ function openVaultSheet(id, filing) {
     document.getElementById('vaultOverlay').classList.add('active');
     if (it && !it.title) vaultFetchMeta(id);
     // Lecture directe dans Handy, sans passer par l'appli d'origine
-    if (it && !filing && vaultEmbed(it)) vaultPlay();
+    if (it && !filing) vaultStart(id);
 }
 function closeVaultSheet() {
     vaultInline = false;
     const ov = document.getElementById('vaultOverlay');
     if (ov) ov.classList.remove('active');
     const p = document.getElementById('vaultPlayer'); if (p) p.innerHTML = '';   // coupe le son
+    vaultAwake(false);
     vaultSheetId = null; vaultSheetFiling = false;
     if (S.currentView === 'vault') renderVault();
+}
+/** Lance la vidéo. Un lien raccourci (tiktok.com/t/…) est d'abord remplacé par le vrai lien. */
+async function vaultStart(id) {
+    const it = VAULT.items[id]; if (!it) return;
+    if (!vaultEmbed(it) && VAULT_SHORT.test(it.url)) await vaultFetchMeta(id, true);
+    if (vaultSheetId === id && !vaultSheetFiling && VAULT.items[id] && vaultEmbed(VAULT.items[id])) vaultPlay();
+}
+// L'écran du téléphone ne s'éteint pas tant qu'une vidéo est ouverte
+let vaultLock = null, vaultLockOn = false;
+async function vaultAwake(on) {
+    vaultLockOn = on;
+    try {
+        if (!on) { const l = vaultLock; vaultLock = null; if (l) await l.release(); return; }
+        if (!navigator.wakeLock || document.hidden || (vaultLock && !vaultLock.released)) return;
+        const l = await navigator.wakeLock.request('screen');
+        if (vaultLockOn) vaultLock = l; else l.release();
+    } catch (e) {}
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && vaultLockOn) vaultAwake(true); });
+/** Instagram entoure sa vidéo d'un cadre blanc (nom, boutons) : on agrandit et on ne montre que la vidéo.
+    Dans sa page de 360 px, la vidéo occupe 360 × 450 à 54 px du haut ; une vidéo verticale y est centrée sur fond noir. */
+function vaultIgFit() {
+    const box = document.getElementById('vaultPlayer'), f = box && box.querySelector('iframe.ig'); if (!f) return;
+    const W = box.clientWidth, H = box.clientHeight, s = f.dataset.fit === 'all' ? Math.min(W / 360, H / 450) : H / 450;
+    f.style.transform = `translate(${(W - 360 * s) / 2}px, ${(H - 450 * s) / 2 - 54 * s}px) scale(${s})`;
+    f.style.clipPath = 'inset(54px 0 ' + (f.offsetHeight - 504) + 'px 0)';
+}
+const vaultIgWatch = typeof ResizeObserver === 'function' ? new ResizeObserver(vaultIgFit) : null;
+/** Téléphone : la vidéo reste collée en haut et rapetisse quand on fait défiler le texte. */
+function vaultRead(rest) {
+    const body = rest.parentElement, on = body.classList.contains('reading');
+    if (!on && rest.scrollTop > 6 && rest.scrollHeight > body.clientHeight * .58 + 40) body.classList.add('reading');
+    else if (on && rest.scrollTop <= 0) body.classList.remove('reading');
 }
 function vaultPlay(orig) {
     const it = VAULT.items[vaultSheetId]; if (!it) return;
     const em = vaultEmbed(it, orig);
     const box = document.getElementById('vaultPlayer');
     if (!em || !box) { window.open(it.url, '_blank', 'noopener'); return; }
+    const img = box.querySelector('.vs-poster img'), wide = img && img.naturalWidth / img.naturalHeight > .7;
     box.classList.add('playing');
+    vaultAwake(true);
     if (em.copy) {
         // si la copie ne se charge pas, on repasse sur le lecteur d'origine
-        box.innerHTML = `<video src="${escAttr(em.src)}" controls autoplay playsinline preload="metadata" onerror="vaultPlay(true)"></video>`;
+        box.innerHTML = `<video src="${escAttr(em.src)}" controls autoplay loop playsinline preload="auto" onerror="vaultPlay(true)"></video>`;
         return;
     }
-    box.innerHTML = `<iframe src="${escAttr(em.src)}" allow="autoplay; encrypted-media; fullscreen; picture-in-picture; clipboard-write" allowfullscreen loading="lazy" referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
+    box.innerHTML = `<iframe${em.ig ? ` class="ig" data-fit="${em.post || wide ? 'all' : 'tall'}" scrolling="no"` : ''} src="${escAttr(em.src)}" allow="autoplay; encrypted-media; fullscreen; picture-in-picture; clipboard-write" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
+    if (em.ig) { vaultIgFit(); if (vaultIgWatch) { vaultIgWatch.disconnect(); vaultIgWatch.observe(box); } }
 }
 function renderVaultSheet(fresh) {
     const box = document.getElementById(vaultInline ? 'vaultDetailBody' : 'vaultSheetBody');
@@ -544,7 +586,7 @@ function renderVaultSheet(fresh) {
     box.classList.toggle('filing', vaultSheetFiling);
     const sheet = box.closest('.vault-sheet'); if (sheet) sheet.classList.toggle('filing', vaultSheetFiling);
 
-    // Le lecteur n'est pas redessiné pendant la lecture
+    // Pendant la lecture, on ne touche jamais au lecteur : le déplacer, même d'un cran, recharge la vidéo et l'arrête
     const player = document.getElementById('vaultPlayer');
     const keepPlayer = !fresh && player && player.classList.contains('playing') && player.dataset.id === id;
 
@@ -577,6 +619,7 @@ function renderVaultSheet(fresh) {
         </div>`;
 
     if (vaultSheetFiling) {
+        box.classList.remove('wide', 'reading');
         box.innerHTML = `
             <div class="vs-mini">${it.thumb ? `<span class="vault-thumb">${thumb}</span>` : `<span class="vault-thumb no-img" style="--pf:${pf.color}"><span class="vault-ph"><span class="material-icons-outlined">${pf.icon}</span></span></span>`}${info}</div>
             ${catBlock}
@@ -585,9 +628,7 @@ function renderVaultSheet(fresh) {
         return;
     }
 
-    const savedPlayer = keepPlayer ? player : null;
-    box.innerHTML = `
-        ${savedPlayer ? '<div id="vaultPlayerSlot"></div>' : playerHtml}
+    const rest = `
         ${info}
         ${vaultAiBlock(it, id)}
         <div class="vs-actions">
@@ -606,7 +647,11 @@ function renderVaultSheet(fresh) {
             <textarea class="vs-note" rows="3" placeholder="Une idée, le nom du son, l'astuce à refaire…" oninput="vaultNoteInput('${id}', this)">${escHtml(it.note || '')}</textarea>
             ${it.caption && it.caption !== it.title ? `<details class="vs-caption"><summary>Texte partagé avec le lien</summary><p>${escHtml(it.caption)}</p></details>` : ''}
         </div>`;
-    if (savedPlayer) document.getElementById('vaultPlayerSlot').replaceWith(savedPlayer);
+    box.classList.toggle('wide', !!em && !em.tall);
+    const old = keepPlayer && box.contains(player) ? box.querySelector(':scope > .vs-rest') : null;
+    if (!old) { box.classList.remove('reading'); box.innerHTML = playerHtml + `<div class="vs-rest" onscroll="vaultRead(this)">${rest}</div>`; }
+    else if (old._html !== rest) old.innerHTML = rest;      // rien de nouveau : on laisse la lecture du texte tranquille
+    (old || box.querySelector(':scope > .vs-rest'))._html = rest;
 }
 
 function vaultAiBlock(it, id) {

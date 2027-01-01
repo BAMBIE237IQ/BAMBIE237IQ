@@ -1,4 +1,4 @@
-// ==================== Reels Vault : copies des vidéos (Cloudflare R2) ====================
+// ==================== Reels Vault : copies des vidéos (Cloudflare KV, gratuit et sans carte) ====================
 // PUT    /v/<id>          (en-tête X-Worker = jeton du PC)  -> range la vidéo, renvoie son adresse
 // GET    /v/<id>.mp4?k=…  -> lit la vidéo (lecture avec avance/retour rapide : en-tête Range)
 //                            &dl=1 -> téléchargement
@@ -7,7 +7,8 @@
 // L'adresse de lecture contient une signature (k) : sans elle, impossible de deviner une vidéo.
 
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Range, Content-Type, X-Worker', 'Access-Control-Allow-Methods': 'GET, HEAD, PUT, DELETE, OPTIONS', 'Access-Control-Expose-Headers': 'Content-Length, Content-Range, Accept-Ranges' };
-const LIMITE = 9.5e9;   // on s'arrête avant les 10 Go gratuits
+const LIMITE = 600e6;     // 1 Go gratuit en tout, partagé avec le Studio (handy-studio-media)
+const MAXI = 24e6;        // KV refuse plus de 25 Mo par fichier
 
 async function signe(token, id) {
   const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(token), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
@@ -20,8 +21,8 @@ async function place(env) {
   let n = 0, size = 0, cursor;
   do {
     const l = await env.VIDEOS.list({ prefix: 'v/', cursor, limit: 1000 });
-    l.objects.forEach(o => { n++; size += o.size; });
-    cursor = l.truncated ? l.cursor : undefined;
+    l.keys.forEach(o => { n++; size += (o.metadata || {}).size || 0; });
+    cursor = l.list_complete ? undefined : l.cursor;
   } while (cursor);
   return { n, size };
 }
@@ -43,12 +44,12 @@ export default {
     if (req.method === 'PUT') {
       if (!ok) return json({ error: 'non autorisé' }, 401);
       const len = Number(req.headers.get('Content-Length') || 0);
-      if (!len || len > 95e6) return json({ error: 'taille refusée' }, 413);
-      const { size } = await place(env);
+      if (!len || len > MAXI) return json({ error: 'taille refusée' }, 413);
+      const { size } = await place(env), buf = await req.arrayBuffer();
       if (size + len > LIMITE) return json({ error: 'plein', size }, 507);
-      await env.VIDEOS.put(key, req.body, { httpMetadata: { contentType: 'video/mp4' } });
+      await env.VIDEOS.put(key, buf, { metadata: { size: buf.byteLength } });
       const k = await signe(env.TOKEN, id);
-      return json({ ok: true, url: `${url.origin}/v/${id}.mp4?k=${k}`, size: len });
+      return json({ ok: true, url: `${url.origin}/v/${id}.mp4?k=${k}`, size: buf.byteLength });
     }
     if (req.method === 'DELETE') {
       if (!ok) return json({ error: 'non autorisé' }, 401);
@@ -59,30 +60,23 @@ export default {
     if (url.searchParams.get('k') !== await signe(env.TOKEN, id)) return json({ error: 'lien invalide' }, 403);
 
     // Lecture : morceau demandé par le lecteur (Range) ou fichier entier
-    const range = req.headers.get('Range');
-    let opts = {};
-    const r = range && range.match(/bytes=(\d*)-(\d*)/);
-    if (r) {
-      const head = await env.VIDEOS.head(key);
-      if (!head) return json({ error: 'introuvable' }, 404);
-      const start = r[1] ? Number(r[1]) : Math.max(0, head.size - Number(r[2]));
-      const end = r[1] && r[2] ? Math.min(Number(r[2]), head.size - 1) : head.size - 1;
-      opts = { range: { offset: start, length: end - start + 1 } };
-    }
-    const obj = await env.VIDEOS.get(key, opts);
-    if (!obj) return json({ error: 'introuvable' }, 404);
-    const h = new Headers(CORS);
+    const buf = await env.VIDEOS.get(key, { type: 'arrayBuffer', cacheTtl: 86400 });
+    if (!buf) return json({ error: 'introuvable' }, 404);
+    const total = buf.byteLength, h = new Headers(CORS);
     h.set('Content-Type', 'video/mp4');
     h.set('Accept-Ranges', 'bytes');
     h.set('Cache-Control', 'public, max-age=31536000, immutable');
     if (url.searchParams.get('dl')) h.set('Content-Disposition', `attachment; filename="reels-vault-${id}.mp4"`);
-    if (opts.range) {
-      const { offset, length } = opts.range;
-      h.set('Content-Range', `bytes ${offset}-${offset + length - 1}/${obj.size}`);
-      h.set('Content-Length', String(length));
-      return new Response(req.method === 'HEAD' ? null : obj.body, { status: 206, headers: h });
+    const r = (req.headers.get('Range') || '').match(/^bytes=(\d*)-(\d*)$/);
+    let start = 0, end = total - 1, status = 200;
+    if (r && (r[1] || r[2])) {
+      start = r[1] ? Number(r[1]) : Math.max(0, total - Number(r[2]));
+      end = r[1] && r[2] ? Math.min(Number(r[2]), total - 1) : total - 1;
+      if (start > end) { h.set('Content-Range', `bytes */${total}`); return new Response(null, { status: 416, headers: h }); }
+      h.set('Content-Range', `bytes ${start}-${end}/${total}`);
+      status = 206;
     }
-    h.set('Content-Length', String(obj.size));
-    return new Response(req.method === 'HEAD' ? null : obj.body, { headers: h });
+    h.set('Content-Length', String(end - start + 1));
+    return new Response(req.method === 'HEAD' ? null : new Uint8Array(buf, start, end - start + 1), { status, headers: h });
   }
 };
