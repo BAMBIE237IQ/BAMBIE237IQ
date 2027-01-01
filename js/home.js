@@ -269,6 +269,7 @@ function homeTools() {
     return homeHead('Création et outils', 'openMoreMenu()', '') + `<div class="hm-list">${
         tool('factures', 'bolt', 'Factures d’électricité', factures) + tool('studio', 'movie_filter', 'Studio', studio)
         + tool('maquettes', 'design_services', 'Maquettes', maquettes) + tool('hub', 'smart_toy', 'Hub IA', hubText)
+        + tool('croquis', 'architecture', 'Plans 2D', 'Dessiner un local ou un niveau du Grand Mall', "document.querySelector('[data-croquis]').click()")
         + tool('fluent', 'translate', 'Fluent90', homeEnglish(), "location.href='/fluent/'")}</div>`;
 }
 
@@ -301,10 +302,16 @@ whenSignedIn(u => {
     }).catch(() => {});
 });
 
+// ---------- Plans 2D : l'adresse privée est dans la base de Handy, jamais dans ce code (public) ----------
+whenSignedIn(() => firebase.database().ref('maquettes/liens/croquis').once('value').then(s => {
+    const url = s.val();
+    if (typeof url === 'string' && url.startsWith('https://plan-visite.bambie-app.workers.dev/')) document.querySelectorAll('[data-croquis]').forEach(a => { a.href = url; });
+}).catch(err => console.warn('Plans 2D', err && err.code)));
+
 // ---------- Affichage ----------
 const HOME_BLOCKS = [['homeSubs', () => homeShown('subscriptions'), homeSubs], ['homeMoves', () => homeShown('finance') || homeShown('finance2'), homeMoves],
     ['homeHealth', () => homeShown('calendar'), homeHealth], ['homeNotes', () => homeShown('notes'), homeNotes], ['homeVault', () => homeShown('vault'), homeVault],
-    ['homeTools', () => ['factures', 'studio', 'maquettes', 'hub', 'fluent'].some(homeShown), homeTools]];
+    ['homeTools', () => ['factures', 'studio', 'maquettes', 'hub', 'croquis', 'fluent'].some(homeShown), homeTools]];
 function renderHomeDetails() {
     homeSet('homeFigures', homeFigures());
     document.getElementById('homeFigures').hidden = !homeLast.homeFigures;
