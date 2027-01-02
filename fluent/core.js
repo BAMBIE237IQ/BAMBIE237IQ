@@ -20,9 +20,9 @@ function shuffled(arr, seed) { return pickN(arr, arr.length, seed); }
 
 // ---------- state ----------
 function freshState() {
-    return { v: 1, updatedAt: 0, startDate: null, startLevel: null, placement: null, xp: 0,
+    return { v: 1, method: 2, epoch: 0, goal: null, talks: {}, miles: {}, updatedAt: 0, startDate: null, startLevel: null, placement: null, xp: 0,
         days: {}, cards: {}, custom: {}, notebook: [], mistakes: [],
-        metrics: { listen: [], speak: [], reflex: [], dict: [] },
+        metrics: { listen: [], speak: [], reflex: [], dict: [], convo: [] },
         bench: {}, aiDays: {}, coach: {}, missions: {}, drills: {}, freeMin: 0, settings: { accent: 'mix', rate: 1 } };
 }
 let S = loadState();
@@ -36,9 +36,10 @@ function loadState() {
 }
 function normalizeState(o) {
     const base = freshState(), s = Object.assign(base, o || {});
+    if (o && o.startDate && !o.method) s.method = 1;      // started with the first method: its days keep their own plan and streak rule
     s.metrics = Object.assign(freshState().metrics, s.metrics || {});
     s.settings = Object.assign(freshState().settings, s.settings || {});
-    for (const k of ['days', 'cards', 'custom', 'bench', 'aiDays', 'coach', 'missions', 'drills']) if (!s[k] || typeof s[k] !== 'object') s[k] = {};
+    for (const k of ['days', 'cards', 'custom', 'bench', 'aiDays', 'coach', 'missions', 'drills', 'talks', 'miles']) if (!s[k] || typeof s[k] !== 'object') s[k] = {};
     for (const k of ['notebook', 'mistakes']) if (!Array.isArray(s[k])) s[k] = [];
     return s;
 }
@@ -52,6 +53,15 @@ function save(opts = {}) {
     Sync.schedule();
 }
 function dayRec(date = today()) { if (!S.days[date]) S.days[date] = { tasks: {}, minutes: 0, xp: 0 }; return S.days[date]; }
+// Seconds of voice, minutes of listening and sentences said: counted per device, then added up (phone + PC)
+const DEV = (() => { try { let d = localStorage.getItem('f90-dev'); if (!d) { d = 'd' + Math.random().toString(36).slice(2, 8); localStorage.setItem('f90-dev', d); } return d; } catch (e) { return 'd0'; } })();
+function addDev(key, v) { if (!(v > 0)) return; const r = dayRec(); if (!r[key]) r[key] = {}; r[key][DEV] = Math.round(((r[key][DEV] || 0) + v) * 10) / 10; }
+function sumDev(date, key) { return Object.values((S.days[date] || {})[key] || {}).reduce((a, b) => a + (+b || 0), 0); }
+const totalDev = key => Object.keys(S.days).reduce((a, d) => a + sumDev(d, key), 0);
+const VOICE_NEED = 180, LISTEN_GOAL = 20;      // seconds of voice for the streak · minutes of bonus listening
+function voiceSec(date = today()) { return Math.round(sumDev(date, 'voice')); }
+// Silence does not count: at most 2 seconds of voice per word heard
+function creditVoice(sec, wordCount) { const v = Math.min(sec, (wordCount || 0) * 2); if (v > 0) { addDev('voice', v); save({ silent: true }); } }
 
 // ---------- program ----------
 function dayNum(date = today()) { return S.startDate ? diffDays(S.startDate, date) + 1 : 0; }
@@ -59,29 +69,34 @@ function phaseOf(n) { return n <= 30 ? 1 : n <= 60 ? 2 : 3; }
 function themeIndex(n) { return (Math.max(1, n) - 1) % 30; }
 function themeOf(n) { return D.themes[themeIndex(n)]; }
 const PHASES = {
-    1: { name: 'Unlock', sub: 'Days 1–30 · Listen a lot, copy the sounds, learn ready-made phrases, start speaking from day one.' },
-    2: { name: 'Activate', sub: 'Days 31–60 · No translation. Retell, react fast, real conversations with your AI partner.' },
-    3: { name: 'Fluency sprint', sub: 'Days 61–90 · No subtitles. Longer talks, faster answers, real-world missions.' }
+    1: { name: 'Unlock', sub: 'Days 1–30 · Build short sentences out loud, copy the sounds, give your first talks.' },
+    2: { name: 'Activate', sub: 'Days 31–60 · Past, future and questions without thinking. Longer talks, longer conversations.' },
+    3: { name: 'Fluency sprint', sub: 'Days 61–90 · No text on screen, tougher partners, English outside the app.' }
 };
 const TASKS = {
-    cards: { title: 'Phrase cards', icon: 'ph-cards', mins: 6, xp: 30 },
-    listen: { title: "Today's episode", icon: 'ph-headphones', mins: 6, xp: 30 },
-    reflex: { title: 'Reflex: answer fast', icon: 'ph-lightning', mins: 5, xp: 30 },
-    write: { title: 'Write it', icon: 'ph-pencil-simple-line', mins: 6, xp: 30 },
-    checkpoint: { title: 'Weekly checkpoint', icon: 'ph-flag-checkered', mins: 7, xp: 60 },
-    shadow: { title: 'Shadowing', icon: 'ph-waveform', mins: 8, xp: 40 },
-    speak432: { title: '4 / 3 / 2 speaking', icon: 'ph-timer', mins: 10, xp: 50 },
-    roleplay: { title: 'Role-play with your AI partner', icon: 'ph-chats-circle', mins: 10, xp: 50 },
-    teach: { title: 'Teach it', icon: 'ph-chalkboard-teacher', mins: 6, xp: 40 },
-    retell: { title: 'Close everything & retell', icon: 'ph-arrows-clockwise', mins: 6, xp: 40 },
+    build: { title: 'Sentence machine', icon: 'ph-stack', mins: 5, xp: 40 },
+    shadow: { title: 'Shadowing', icon: 'ph-waveform', mins: 5, xp: 40 },
+    retell: { title: 'Close everything & retell', icon: 'ph-arrows-clockwise', mins: 5, xp: 40 },
+    voicecheck: { title: 'Weekly voice check', icon: 'ph-gauge', mins: 4, xp: 60 },
+    talk: { title: 'Talk', icon: 'ph-microphone-stage', mins: 8, xp: 50 },
+    speak432: { title: 'Same talk, faster', icon: 'ph-timer', mins: 8, xp: 50 },
+    roleplay: { title: 'Role-play with your AI partner', icon: 'ph-chats-circle', mins: 8, xp: 50 },
     bench: { title: 'Voice benchmark (1 min)', icon: 'ph-record', mins: 2, xp: 60 },
+    listen: { title: "Today's episode", icon: 'ph-headphones', mins: 5, xp: 30 },
+    cards: { title: 'Phrase cards', icon: 'ph-cards', mins: 5, xp: 30 },
+    write: { title: 'Write it', icon: 'ph-pencil-simple-line', mins: 5, xp: 30 },
+    reflex: { title: 'Reflex: answer fast', icon: 'ph-lightning', mins: 4, xp: 30 },
+    checkpoint: { title: 'Weekly dictation', icon: 'ph-flag-checkered', mins: 6, xp: 60 },
+    fixit: { title: 'Fix my mistakes', icon: 'ph-wrench', mins: 4, xp: 35 },
+    mission: { title: 'Real-world mission', icon: 'ph-rocket-launch', mins: 8, xp: 70 },
+    teach: { title: 'Teach it', icon: 'ph-chalkboard-teacher', mins: 6, xp: 40 },
     drill: { title: 'Custom drill', icon: 'ph-target', mins: 8, xp: 40 },
-    fixit: { title: 'Fix my mistakes', icon: 'ph-wrench', mins: 5, xp: 35 },
-    mission: { title: 'Real-world mission', icon: 'ph-rocket-launch', mins: 10, xp: 70 }
+    quick: { title: 'Talk for 1 minute', icon: 'ph-microphone', mins: 2, xp: 10 },
+    radio: { title: 'Episode radio', icon: 'ph-radio', mins: 20, xp: 0 }
 };
 // Custom drills asked by the learner, brought back with spaced repetition (1, 3, 7, 14, 30 days)
 const DRILL_GAPS = [1, 3, 7, 14, 30];
-function drillsDue(date = today()) { return Object.entries(S.drills).filter(([, d]) => d && d.due && d.due <= date).sort((a, b) => a[1].due.localeCompare(b[1].due)); }
+function drillsDue(date = today()) { return Object.entries(S.drills).filter(([, d]) => d && !d.mastered && d.due && d.due <= date).sort((a, b) => a[1].due.localeCompare(b[1].due)); }
 function drillDone(id, pct) {
     const d = S.drills[id]; if (!d) return;
     d.runs = (d.runs || []).concat({ date: today(), pct }).slice(-20);
@@ -91,7 +106,32 @@ function drillDone(id, pct) {
 }
 // Mistakes logged before a given day (so the plan of a day never changes during that day)
 function mistakesBefore(date) { return S.mistakes.filter(m => m.date < date).length; }
-function plan(n) {
+const mkTask = (id, type, more) => Object.assign({ id, type }, TASKS[type], more);
+function plan(n) { return S.method === 1 ? planV1(n) : planV2(n); }
+// The method: speaking first. One talk lives 3 mornings (first take → faster → live with a partner);
+// the episode heard at midday is said out loud the next morning; old talks come back in the weekly voice check.
+const BENCH_DAYS = [1, 15, 30, 45, 60, 75, 90];
+function blockOf(n) { return Math.floor((Math.max(1, n) - 1) / 3); }
+function stepOf(n) { return (Math.max(1, n) - 1) % 3; }
+function planV2(n) {
+    const ph = phaseOf(n), step = stepOf(n), wk = n % 7 === 0;
+    const talk = [['talk', 'Talk · first take'], ['speak432', 'Same talk, faster'], ['roleplay', 'Same talk, live']][step];
+    const again = S.startDate && n % 3 === 0 && mistakesBefore(addDays(S.startDate, n - 1)) >= 5;
+    const drops = [
+        { id: 'morning', title: 'Morning', time: '07:00', mode: 'At home · out loud', icon: 'ph-sun-horizon', tasks: [
+            mkTask('a1', 'build', { core: true }),
+            mkTask('a2', wk ? 'voicecheck' : n === 1 || n % 2 ? 'shadow' : 'retell', { core: true }),
+            mkTask('a3', talk[0], { core: true, title: talk[1] })] },
+        { id: 'midday', title: 'Midday', time: '13:00', mode: 'Silent · headphones', icon: 'ph-sun', tasks: [mkTask('b1', 'listen', { core: true }), mkTask('b2', 'cards', { core: true })] },
+        { id: 'evening', title: 'Evening', time: '20:00', mode: 'Type or talk', icon: 'ph-moon-stars', tasks: [
+            step === 2 ? mkTask('c1', 'write') : mkTask('c1', 'roleplay', { title: step ? 'Role-play, second time' : 'Role-play' }),
+            mkTask('c2', wk ? 'checkpoint' : ph === 3 && n % 2 === 0 ? 'mission' : again ? 'fixit' : 'reflex')] }
+    ];
+    if (BENCH_DAYS.includes(n)) drops[0].tasks.push(mkTask('a4', 'bench'));
+    return { n, phase: ph, theme: themeOf(n), drops, tasks: drops.flatMap(d => d.tasks) };
+}
+// First method (kept for programs started before January 2027, so their past days never change)
+function planV1(n) {
     const ph = phaseOf(n);
     const mains = ['speak432', 'roleplay', 'teach', 'retell'];
     let main = mains[n % 4];
@@ -117,13 +157,15 @@ function isComplete(date) {
     return plan(n).tasks.every(t => taskDone(date, t.id));
 }
 function dropDone(date, drop) { return drop.tasks.every(t => taskDone(date, t.id)); }
-// Streak rule: a day keeps the streak when the morning AND midday sessions are done.
-// (The full day, evening included, still counts as "complete" for the bonus and the 90-day map.)
+// The part of a session the streak needs (the voice benchmark is extra)
+function coreDone(date, drop) { return drop.tasks.filter(t => S.method === 1 || t.core).every(t => taskDone(date, t.id)); }
+// Streak rule: morning + midday sessions done AND 3 minutes of voice that day, at any hour.
+// (First method: morning + midday only.) The evening completes the day for the bonus and the 90-day map.
 function keepsStreak(date) {
     const n = dayNum(date);
     if (n < 1) return false;
     const p = plan(n);
-    return dropDone(date, p.drops[0]) && dropDone(date, p.drops[1]);
+    return coreDone(date, p.drops[0]) && coreDone(date, p.drops[1]) && (S.method === 1 || voiceSec(date) >= VOICE_NEED);
 }
 function streak() {
     if (!S.startDate) return 0;
@@ -239,14 +281,14 @@ function cefr() {
     const w = Math.min(1, points / 12);
     let v = prior * (1 - w) + data * w;
     const hours = totalMinutes() / 60;
-    v = Math.min(v, prior + hours / 120 + 0.25);   // honest cap: about 120 hours of practice per level
+    v = Math.min(v, prior + hours / 200 + 0.25);   // honest cap: about 200 hours of practice per level
     v = Math.max(1, Math.min(5, v));
     return { value: v, label: cefrLabel(v), next: CEFR[Math.min(5, Math.floor(v) + 1)], pct: Math.round((v - Math.floor(v)) * 100), parts, hours, prior };
 }
 
 // ---------- text helpers ----------
 const NUM = { zero: '0', one: '1', two: '2', three: '3', four: '4', five: '5', six: '6', seven: '7', eight: '8', nine: '9', ten: '10', eleven: '11', twelve: '12', thirteen: '13', fourteen: '14', fifteen: '15', sixteen: '16', seventeen: '17', eighteen: '18', nineteen: '19', twenty: '20', thirty: '30', forty: '40', fifty: '50' };
-const CONTR = { "i'm": 'i am', "it's": 'it is', "don't": 'do not', "can't": 'cannot', "won't": 'will not', "i'll": 'i will', "you're": 'you are', "let's": 'let us', "that's": 'that is', "what's": 'what is', "i'd": 'i would', "we're": 'we are', "isn't": 'is not', "didn't": 'did not', "doesn't": 'does not', "i've": 'i have', "we'll": 'we will', "you'll": 'you will', "he's": 'he is', "she's": 'she is', "there's": 'there is', "couldn't": 'could not', "wasn't": 'was not', "aren't": 'are not', "we've": 'we have', "they're": 'they are', "here's": 'here is', "where's": 'where is', "who's": 'who is', "how's": 'how is', "wouldn't": 'would not', "haven't": 'have not', "it'll": 'it will' };
+const CONTR = { "i'm": 'i am', "it's": 'it is', "don't": 'do not', "can't": 'cannot', "won't": 'will not', "i'll": 'i will', "you're": 'you are', "let's": 'let us', "that's": 'that is', "what's": 'what is', "i'd": 'i would', "we're": 'we are', "isn't": 'is not', "didn't": 'did not', "doesn't": 'does not', "i've": 'i have', "we'll": 'we will', "you'll": 'you will', "he's": 'he is', "she's": 'she is', "there's": 'there is', "couldn't": 'could not', "wasn't": 'was not', "aren't": 'are not', "we've": 'we have', "they're": 'they are', "here's": 'here is', "where's": 'where is', "who's": 'who is', "how's": 'how is', "wouldn't": 'would not', "he'll": 'he will', "she'll": 'she will', "they'll": 'they will', "hasn't": 'has not', "shouldn't": 'should not', "he'd": 'he would', "she'd": 'she would', "they'd": 'they would', "we'd": 'we would', "you'd": 'you would', "you've": 'you have', "they've": 'they have', "haven't": 'have not', "it'll": 'it will' };
 function words(s) {
     const out = [];
     String(s).toLowerCase().replace(/[’‘]/g, "'").replace(/[^a-z0-9' ]+/g, ' ').split(/\s+/).filter(Boolean).forEach(w => {
@@ -404,7 +446,12 @@ const Mic = {
         if (!SRClass) { onEnd && onEnd({ text: '', sec: 0, pauses: 0, error: 'unsupported' }); return { stop() {} }; }
         let active = true, finals = '', interim = '', last = 0, pauses = 0, error = null, ended = false, rec = null;
         const t0 = Date.now();
-        const finish = () => { if (ended) return; ended = true; onEnd && onEnd({ text: (finals + ' ' + interim).trim(), sec: (Date.now() - t0) / 1000, pauses, error }); };
+        const finish = () => {
+            if (ended) return; ended = true;
+            const text = (finals + ' ' + interim).trim(), sec = (Date.now() - t0) / 1000;
+            creditVoice(sec, countWords(text));
+            onEnd && onEnd({ text, sec, pauses, error });
+        };
         const start = () => {
             rec = new SRClass();
             rec.lang = 'en-US'; rec.continuous = false; rec.interimResults = true; rec.maxAlternatives = 1;
@@ -444,6 +491,7 @@ const AudioStore = {
         });
     },
     async put(key, blob) { const db = await this.open(); return new Promise((res, rej) => { const tx = db.transaction('clips', 'readwrite'); tx.objectStore('clips').put(blob, key); tx.oncomplete = res; tx.onerror = () => rej(tx.error); }); },
+    async clear() { try { const db = await this.open(); db.transaction('clips', 'readwrite').objectStore('clips').clear(); } catch (e) {} },
     async get(key) { try { const db = await this.open(); return await new Promise(res => { const q = db.transaction('clips').objectStore('clips').get(key); q.onsuccess = () => res(q.result || null); q.onerror = () => res(null); }); } catch (e) { return null; } }
 };
 
@@ -526,11 +574,13 @@ const FB_CONFIG = {
     storageBucket: 'bambie237iq.firebasestorage.app', messagingSenderId: '730310282369', appId: '1:730310282369:web:fa4cc5068a718be30c5180'
 };
 // Merges two copies of the progress (phone + PC): union of everything done, newest wins for single values.
+// A reset starts a new "epoch": the copy from before the reset (on the other device) is dropped, not merged.
 function mergeStates(a, b) {
+    if ((a.epoch || 0) !== (b.epoch || 0)) return normalizeState(JSON.parse(JSON.stringify((a.epoch || 0) > (b.epoch || 0) ? a : b)));
     const [nw, od] = (a.updatedAt || 0) >= (b.updatedAt || 0) ? [a, b] : [b, a];
     const m = normalizeState(JSON.parse(JSON.stringify(nw)));
     const o = od;
-    if (!m.startDate || (o.startDate && o.startDate < m.startDate)) { m.startDate = o.startDate || m.startDate; }
+    if (!m.startDate || (o.startDate && o.startDate < m.startDate)) { if (o.startDate) m.method = o.method || 1; m.startDate = o.startDate || m.startDate; }
     if (!m.placement && o.placement) { m.placement = o.placement; }
     if (m.startLevel == null && o.startLevel != null) m.startLevel = o.startLevel;
     for (const [d, r] of Object.entries(o.days || {})) {
@@ -538,13 +588,21 @@ function mergeStates(a, b) {
         if (!x) { m.days[d] = r; continue; }
         x.tasks = Object.assign({}, r.tasks || {}, x.tasks || {});
         x.minutes = Math.max(x.minutes || 0, r.minutes || 0); x.xp = Math.max(x.xp || 0, r.xp || 0); x.bonus = x.bonus || r.bonus;
+        for (const k of ['voice', 'listen', 'said']) if (r[k]) { x[k] = x[k] || {}; for (const [dev, v] of Object.entries(r[k])) x[k][dev] = Math.max(x[k][dev] || 0, v); }
     }
     for (const [id, c] of Object.entries(o.cards || {})) { const x = m.cards[id]; if (!x || (c.reps || 0) + (c.lapses || 0) > (x.reps || 0) + (x.lapses || 0)) m.cards[id] = c; }
-    for (const k of ['custom', 'aiDays', 'bench', 'missions', 'drills']) m[k] = Object.assign({}, o[k] || {}, m[k] || {});
+    for (const k of ['custom', 'aiDays', 'bench', 'missions', 'drills', 'miles']) m[k] = Object.assign({}, o[k] || {}, m[k] || {});
+    if (!m.goal && o.goal) m.goal = o.goal;
     const uni = (x, y, key) => { const seen = new Set(), out = []; [...(y || []), ...(x || [])].forEach(e => { const k = key(e); if (!seen.has(k)) { seen.add(k); out.push(e); } }); return out; };
     m.mistakes = uni(m.mistakes, o.mistakes, e => e.date + e.wrong).sort((p, q) => (p.date || '').localeCompare(q.date || '')).slice(-300);
     m.notebook = uni(m.notebook, o.notebook, e => e.id || e.en).sort((p, q) => (q.date || '').localeCompare(p.date || ''));
     for (const k of Object.keys(Object.assign({}, o.metrics || {}, m.metrics))) m.metrics[k] = uni(m.metrics[k], (o.metrics || {})[k], e => JSON.stringify(e)).sort((p, q) => (p.d || '').localeCompare(q.d || ''));
+    for (const [b, t] of Object.entries(o.talks || {})) {
+        const x = m.talks[b];
+        if (!x) { m.talks[b] = t; continue; }
+        x.rounds = uni(x.rounds, t.rounds, e => JSON.stringify(e)).sort((p, q) => (p.at || 0) - (q.at || 0)).slice(-24);
+        if (!(x.fixes || []).length && (t.fixes || []).length) x.fixes = t.fixes;
+    }
     if (!m.coach.report && o.coach && o.coach.report) m.coach = o.coach;
     m.xp = Math.max(m.xp || 0, o.xp || 0); m.freeMin = Math.max(m.freeMin || 0, o.freeMin || 0);
     return m;
@@ -556,7 +614,7 @@ const Sync = {
         try { firebase.initializeApp(FB_CONFIG); } catch (e) {}
         firebase.auth().getRedirectResult().catch(() => {});
         firebase.auth().onAuthStateChanged(u => {
-            if (this.ref) this.ref.child('state').off();
+            if (this.ref) this.ref.child('state2').off();
             this.user = u; this.ready = false;
             if (!u) { this.ref = null; this.status = 'local'; emit(); return; }
             this.ref = firebase.database().ref('fluent90/' + u.uid);
@@ -567,19 +625,24 @@ const Sync = {
                 if (k && !AI.hasKey()) { AI.setKey(k); emit(); }
                 else if (!k && AI.hasKey()) this.saveKey(AI.key());
             }).catch(() => {});
-            this.ref.child('state').on('value', snap => {
+            // 'state2': an old version of the app still open somewhere keeps writing 'state' and can't undo a reset
+            const ref = this.ref;
+            ref.child('state2').on('value', async snap => {
+                let raw = snap.val(), old = false;
+                if (!raw) { try { raw = (await ref.child('state').once('value')).val(); old = !!raw; } catch (e) {} }
+                if (this.ref !== ref) return;
                 this.ready = true;
-                const raw = snap.val();
                 let remote = null;
                 try { remote = raw ? JSON.parse(raw) : null; } catch (e) {}
                 if (!remote) { this.push(); return; }
-                if (remote.updatedAt === S.updatedAt) { this.status = 'synced'; emit(); return; }
+                if (!old && remote.updatedAt === S.updatedAt) { this.status = 'synced'; emit(); return; }
                 // Merge both devices (nothing done on the phone or the PC is lost), then share the result
                 const merged = mergeStates(S, normalizeState(remote));
+                if ((remote.epoch || 0) > (S.epoch || 0)) AudioStore.clear();      // erased on the other device: old recordings go too
                 const changed = JSON.stringify(merged) !== JSON.stringify(normalizeState(remote));
                 S = merged;
                 try { localStorage.setItem(LS_STATE, JSON.stringify(S)); } catch (e) {}
-                if (changed) { S.updatedAt = Math.max(Date.now(), remote.updatedAt + 1); this.push(); }
+                if (changed || old) { S.updatedAt = Math.max(Date.now(), remote.updatedAt + 1); this.push(); }
                 else { S.updatedAt = remote.updatedAt; this.status = 'synced'; }
                 emit();
             }, err => { this.status = /permission/i.test(err && (err.code || err.message) || '') ? 'denied' : 'error'; emit(); });
@@ -600,16 +663,25 @@ const Sync = {
         if (!this.ref) return;
         clearTimeout(this.timer);
         const n = dayNum(), p = n >= 1 ? plan(n) : null, t = today();
-        const status = p ? { n, morning: dropDone(t, p.drops[0]), midday: dropDone(t, p.drops[1]), evening: dropDone(t, p.drops[2]), complete: isComplete(t), safe: keepsStreak(t), left: p.tasks.filter(x => !taskDone(t, x.id)).length, streak: streak(), at: Date.now() } : { n: 0, at: Date.now() };
+        const status = p ? { n, method: S.method, voice: voiceSec(t), morning: coreDone(t, p.drops[0]), midday: coreDone(t, p.drops[1]), evening: dropDone(t, p.drops[2]), complete: isComplete(t), safe: keepsStreak(t), left: p.tasks.filter(x => !taskDone(t, x.id)).length, streak: streak(), at: Date.now() } : { n: 0, at: Date.now() };
         this.status = 'syncing';
-        Promise.all([
-            this.ref.child('state').set(JSON.stringify(S)),
+        return Promise.all([
+            this.ref.child('state2').set(JSON.stringify(S)),
             this.ref.child('status/' + t).set(status),
-            this.ref.child('meta').set({ startDate: S.startDate || null, updatedAt: S.updatedAt })
+            this.ref.child('meta').set({ startDate: S.startDate || null, updatedAt: S.updatedAt, method: S.method })
         ]).then(() => { this.status = 'synced'; emit(); })
           .catch(err => { this.status = /permission/i.test(err && (err.code || err.message) || '') ? 'denied' : 'error'; emit(); });
     }
 };
+
+// Erases all progress on every device. Kept: settings, Google account, Gemini key, reminders.
+function eraseAll() {
+    const settings = S.settings;
+    S = freshState(); S.settings = settings; S.epoch = Date.now();
+    save();
+    AudioStore.clear();
+    if (Sync.ref) { Sync.ref.child('state').remove().catch(() => {}); Sync.ref.child('status').remove().catch(() => {}); if (Sync.ready) Sync.push(); }
+}
 
 // ---------- push reminders (07:00 · 13:00 · 20:00, sent by the server) ----------
 const VAPID_PUBLIC_KEY = 'BADrdDsq0XOHsky2PafVKaweQwMNwbHpOxWHVu-MxeZYy-KxenIVlE35EgW7z6h2zOigZsHzgsefnZbauBR9zdU';

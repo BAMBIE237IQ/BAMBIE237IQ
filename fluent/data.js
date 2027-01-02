@@ -172,38 +172,88 @@ F90.reflex = [
 ['A shop says your price is too high.', "I understand. It's worth it because you get paid faster. Can I show you?"]
 ];
 
-// 4/3/2 speaking topics (same topic, three rounds, less time each round)
-F90.topics = [
-'Introduce yourself: who you are, where you live and what you do.',
-'Describe your typical day, from morning to night.',
-'Talk about your city. What do you like and dislike?',
-'Explain your work or your project to a stranger.',
-'Talk about an app you use every day and why you like it.',
-'Describe a problem you solved recently.',
-'Talk about your goals for the next 12 months.',
-'What do you think about AI? Is it good or bad?',
-'Tell a story about a mistake you made and what you learned.',
-'Describe your dream trip.',
-'Talk about the best advice you ever got.',
-'Explain how mobile money works.',
-'What makes a good business?',
-'Describe a person who inspires you.',
-'Talk about a time you were very nervous.',
-'Should everyone learn to code? Why or why not?',
-'Talk about your favorite food and how to make it.',
-'Describe your perfect work day.',
-'What would you do with 10,000 dollars?',
-'How is your country changing?',
-'Is social media good for you?',
-'Explain why people should buy your product.',
-'Describe the last video or podcast you watched.',
-'What are the pros and cons of working for yourself?',
-'Talk about a skill you want to learn.',
-"What's on your phone's home screen, and why?",
-"What's the hardest part of learning English for you?",
-'If you could live in another country, where and why?',
-'Talk about a good day you had recently.',
-'How do you stay motivated when things are hard?'
+// The 30 talks of the method: one talk = 3 mornings (first take, faster, live with a partner).
+// pts: questions that help you prepare · who/open: your partner on the third morning (and the offline interview)
+F90.talks = [
+{ t: 'Introduce yourself: who you are, where you live and what you do.', pts: ['Where do you live, and what is it like?', 'What do you do, and why do you like it?', 'What do you do when you are not working?'], who: 'Alex, a friendly Londoner you meet in a café', open: "Hi, I'm Alex. I don't think we've met. Tell me about yourself!" },
+{ t: 'Describe your typical day, from morning to night.', pts: ['What do you do first in the morning?', 'What takes most of your time?', 'When do you relax?'], who: 'Maya, a colleague who works remotely from Toronto', open: "We're in different time zones, so I'm curious: what does your day look like?" },
+{ t: 'Talk about your city. What do you like and dislike?', pts: ['What is your city famous for?', 'What do you like most?', 'What would you change?'], who: 'Tom, a traveller who will visit your city next month', open: "I'm coming to your city next month! What's it like?" },
+{ t: 'Explain your work or your project to a stranger.', pts: ['What do you make or sell?', 'Who is it for?', 'What is the best result you got?'], who: 'Daniel, a founder you meet at a tech event', open: "So, what are you working on these days?" },
+{ t: 'Talk about an app you use every day and why you like it.', pts: ['What does the app do?', 'When do you use it?', 'What would you improve?'], who: 'Sara, who collects app ideas for her blog', open: "I'm writing about great apps. Which one do you use every day?" },
+{ t: 'Describe a problem you solved recently.', pts: ['What was the problem?', 'What did you try first?', 'How did it end?'], who: 'James, a manager who may want to work with you', open: "I like people who solve problems. Can you tell me about one you solved recently?" },
+{ t: 'Talk about your goals for the next 12 months.', pts: ['What is your number one goal?', 'Why is it important for you?', 'What is your first step?'], who: 'Lucia, a friend from Brazil who loves big plans', open: "New year, new plans! What do you want to do in the next twelve months?" },
+{ t: 'What do you think about AI? Is it good or bad?', pts: ['How do you use AI?', 'What worries you about it?', 'What will change in five years?'], who: 'Ben, a teacher who is not sure about AI', open: "Everybody talks about AI. Honestly, do you think it's good or bad?" },
+{ t: 'Tell a story about a mistake you made and what you learned.', pts: ['What happened?', 'How did you feel?', 'What do you do differently now?'], who: 'Nadia, a friend who just made a big mistake at work', open: "I made a terrible mistake today. Has that ever happened to you?" },
+{ t: 'Describe your dream trip.', pts: ['Where would you go, and with whom?', 'What would you do there?', 'What stops you from going now?'], who: 'Kenji, a travel video maker from Japan', open: "If money was not a problem, where would you go tomorrow?" },
+{ t: 'Talk about the best advice you ever got.', pts: ['Who gave you the advice?', 'What was your situation then?', 'Did it work?'], who: 'Grace, a shop owner who loves good advice', open: "What's the best advice anyone ever gave you?" },
+{ t: 'Explain how mobile money works.', pts: ['What do you need to start?', 'How do people send and receive money?', 'Why is it better than cash?'], who: 'Emma, a journalist from London', open: "My readers don't know mobile money. How does it work, exactly?" },
+{ t: 'What makes a good business?', pts: ['Give an example of a business you admire.', 'What do its customers love?', 'What kills a business?'], who: 'Priya, who owns sixty shops in the UK', open: "You seem to know business. What makes a good one, in your opinion?" },
+{ t: 'Describe a person who inspires you.', pts: ['Who is it, and how do you know them?', 'What did they do?', 'What do you copy from them?'], who: 'Leo, who prepares a podcast about role models', open: "Who inspires you the most, and why?" },
+{ t: 'Talk about a time you were very nervous.', pts: ['Where were you?', 'What went through your head?', 'How did it end?'], who: 'Amy, who has to speak on stage tomorrow', open: "I'm so nervous about tomorrow. Were you ever this nervous?" },
+{ t: 'Should everyone learn to code? Why or why not?', pts: ['What does coding teach you?', 'Who does not need it?', 'How would you teach a beginner?'], who: 'Mr Clark, a school director', open: "We may teach coding to all our students. Is that a good idea?" },
+{ t: 'Talk about your favorite food and how to make it.', pts: ['What is in it?', 'How do you make it, step by step?', 'When do you eat it?'], who: 'Chloe, a cook who loves African food', open: "I want to cook something from your country tonight. What should I make?" },
+{ t: 'Describe your perfect work day.', pts: ['Where do you work, and with whom?', 'What do you finish that day?', 'What is missing today to have it?'], who: 'Marcus, a productivity coach', open: "Imagine your perfect work day. What does it look like?" },
+{ t: 'What would you do with 10,000 dollars?', pts: ['What would you do first?', 'How much would you save?', 'Who would you help?'], who: 'Olivia, who gives small grants to founders', open: "Let's say I give you ten thousand dollars today. What do you do with it?" },
+{ t: 'How is your country changing?', pts: ['What was different ten years ago?', 'What is better now?', 'What still needs to change?'], who: 'David, a reporter who writes about Africa', open: "I hear your country is changing fast. What do you see around you?" },
+{ t: 'Is social media good for you?', pts: ['Which apps do you use, and how long?', 'What good things came from them?', 'What do you want to change?'], who: 'Zoe, who just deleted all her accounts', open: "I deleted all my social media last week. Do you think I'm crazy?" },
+{ t: 'Explain why people should buy your product.', pts: ['What problem does it solve?', 'Why you, and not another company?', 'What does it cost, and what do people gain?'], who: 'Mr Hill, a buyer who has five minutes', open: "You have five minutes. Why should I buy your product?" },
+{ t: 'Describe the last video or podcast you watched.', pts: ['What was it about?', 'What surprised you?', 'Who should watch it?'], who: 'Ryan, who is looking for something good to watch', open: "I need something good to watch tonight. What did you watch last?" },
+{ t: 'What are the pros and cons of working for yourself?', pts: ['What do you love about it?', 'What is the hardest part?', 'Who should not do it?'], who: 'Hannah, who wants to quit her job', open: "I'm thinking of quitting my job to work for myself. Should I?" },
+{ t: 'Talk about a skill you want to learn.', pts: ['Why this skill?', 'How will you learn it?', 'What will it change in your life?'], who: 'Victor, who teaches online courses', open: "If you could learn one new skill this year, what would it be?" },
+{ t: "What's on your phone's home screen, and why?", pts: ['Which app do you open first?', 'Which app saves you time?', 'Which one wastes your time?'], who: 'Ella, an app designer doing research', open: "I study how people use their phones. What's on your home screen?" },
+{ t: "What's the hardest part of learning English for you?", pts: ['What was hard at the start?', 'What is easier now?', 'What helped you the most?'], who: 'Yuki, who is learning English too', open: "I'm learning English too, and it's hard! What's the hardest part for you?" },
+{ t: 'If you could live in another country, where and why?', pts: ['What attracts you there?', 'What would you miss from home?', 'How would you earn money there?'], who: 'Paul, who moved to three different countries', open: "I've lived in three countries. Where would you live, if you could choose?" },
+{ t: 'Talk about a good day you had recently.', pts: ['How did the day start?', 'What was the best moment?', 'Why do you remember it?'], who: 'Rose, a friend who calls after a long time', open: "It's been so long! Tell me something good that happened to you recently." },
+{ t: 'How do you stay motivated when things are hard?', pts: ['When did you want to quit?', 'What do you tell yourself?', 'What changed in these 90 days?'], who: 'Sam, the founder from the story', open: "Ninety days! Be honest: how did you keep going when it was hard?" }
+];
+F90.topics = F90.talks.map(x => x.t);
+// Follow-up questions that fit every talk (offline interview, when the AI partner is not available)
+F90.followUps = ['Can you give me an example?', 'Why is that important for you?', 'What was the hardest part?', 'What happens next?', 'What would you tell someone who starts today?'];
+
+// Sentence machine. Verbs: base, he/she form, past, participle, -ing
+F90.verbs = {
+  send: 'sends sent sent sending', call: 'calls called called calling', build: 'builds built built building', sell: 'sells sold sold selling', write: 'writes wrote written writing',
+  work: 'works worked worked working', learn: 'learns learned learned learning', meet: 'meets met met meeting', pay: 'pays paid paid paying', speak: 'speaks spoke spoken speaking',
+  open: 'opens opened opened opening', fix: 'fixes fixed fixed fixing', check: 'checks checked checked checking', test: 'tests tested tested testing', travel: 'travels traveled traveled traveling',
+  buy: 'buys bought bought buying', answer: 'answers answered answered answering', make: 'makes made made making', use: 'uses used used using', share: 'shares shared shared sharing',
+  take: 'takes took taken taking', book: 'books booked booked booking', leave: 'leaves left left leaving', read: 'reads read read reading', cook: 'cooks cooked cooked cooking',
+  start: 'starts started started starting', teach: 'teaches taught taught teaching', hire: 'hires hired hired hiring', help: 'helps helped helped helping', show: 'shows showed shown showing',
+  go: 'goes went gone going', finish: 'finishes finished finished finishing', post: 'posts posted posted posting', visit: 'visits visited visited visiting', drive: 'drives drove driven driving',
+  explain: 'explains explained explained explaining', change: 'changes changed changed changing', ask: 'asks asked asked asking', order: 'orders ordered ordered ordering', watch: 'watches watched watched watching'
+};
+// [subject, verb, rest, flags] · p = sounds natural as a polite request, d = can be "already done"
+F90.builds = [
+['I', 'send', 'the invoice', 'pd'], ['she', 'call', 'the client', 'pd'], ['they', 'build', 'a new app', 'd'], ['we', 'sell', 'phones online', ''], ['he', 'write', 'code for a bank', ''],
+['my brother', 'work', 'from home', ''], ['I', 'learn', 'English on my phone', ''], ['we', 'meet', 'our partners in London', 'd'], ['the client', 'pay', 'with mobile money', 'd'], ['she', 'speak', 'to the investors', 'pd'],
+['they', 'open', 'a new shop', 'd'], ['he', 'fix', 'the bug', 'pd'], ['I', 'check', 'my emails', 'pd'], ['we', 'test', 'the new version', 'pd'], ['my friend', 'travel', 'to Nigeria', ''],
+['she', 'buy', 'the tickets online', 'pd'], ['they', 'answer', 'the questions', 'pd'], ['he', 'make', 'videos about tech', ''], ['I', 'use', 'AI to write emails', ''], ['we', 'share', 'the screen', 'pd'],
+['the driver', 'take', 'the same road', ''], ['she', 'book', 'a hotel near the airport', 'pd'], ['they', 'leave', 'the office', 'd'], ['he', 'read', 'the contract', 'pd'], ['I', 'cook', 'for my family', ''],
+['we', 'start', 'the meeting', 'pd'], ['my sister', 'teach', 'maths', ''], ['the company', 'hire', 'young developers', 'd'], ['they', 'help', 'small shops', ''], ['he', 'show', 'the demo to the team', 'pd'],
+['I', 'go', 'to the gym', ''], ['we', 'finish', 'the project', 'pd'], ['she', 'post', 'the video', 'pd'], ['they', 'visit', 'their family in Yaounde', 'd'], ['he', 'drive', 'to the office', ''],
+['I', 'explain', 'my idea to a client', 'd'], ['we', 'change', 'the price', 'pd'], ['my boss', 'ask', 'for a report', ''], ['she', 'order', 'the food', 'pd'], ['they', 'watch', 'the match with friends', '']
+];
+// Three forms per 3-day block: simple first, then questions, past, future, advice, "if"
+F90.patterns = [
+['pos', 'neg', 'q'], ['pos', 'q', 'neg'], ['past', 'pastneg', 'pastq'], ['pos', 'past', 'q'], ['neg', 'q', 'pastq'], ['cont', 'contneg', 'contq'], ['going', 'goingneg', 'goingq'], ['q', 'could', 'should'], ['past', 'cont', 'going'], ['q', 'pastq', 'goingq'],
+['why', 'when', 'q'], ['perf', 'perfneg', 'perfq'], ['will', 'willneg', 'willq'], ['past', 'perf', 'pastneg'], ['when', 'why', 'goingq'], ['could', 'should', 'shouldneg'], ['cont', 'going', 'will'], ['perfq', 'pastq', 'when'], ['neg', 'pastneg', 'willneg'], ['why', 'could', 'perf'],
+['cond', 'condneg', 'condq'], ['when', 'perf', 'will'], ['should', 'cond', 'why'], ['pastq', 'perfq', 'condq'], ['goingneg', 'willneg', 'condneg'], ['could', 'when', 'should'], ['past', 'perf', 'cond'], ['q', 'contq', 'goingq'], ['why', 'when', 'perfq'], ['cond', 'pastneg', 'could']
+];
+
+// One sound a week: what French speakers need to be understood (not a perfect accent)
+F90.sounds = [
+{ t: 'The two "th"', tip: 'Put the tip of your tongue between your teeth: think, three, this, that. Not "sink", not "zis".', say: ['I think so.', 'Thanks for this.', 'There are three things.'] },
+{ t: 'The H', tip: 'Breathe out on hello, happy, house. And add nothing when there is no h: "I eat", not "I heat".', say: ['He has a house here.', "I'm happy to help.", 'How is he?'] },
+{ t: 'Short i, long ee', tip: '"Live" is short and relaxed. "Leave" is long, with a smile. Two different words.', say: ['This is cheap.', 'I live here.', 'I leave at six.'] },
+{ t: 'Word stress', tip: 'One part of each word is louder: ho-TEL, com-PU-ter, de-VE-lo-per. In French every part is equal. In English it is not.', say: ['I work at a hotel.', 'My computer is new.', 'I know a good developer.'] },
+{ t: 'Weak little words', tip: 'To, for, of, a, and the are tiny and fast. "A cup of tea" sounds like "a cuppa tea".', say: ['I want to go to the bank.', "It's for a friend of mine.", 'Can I have a cup of tea?'] },
+{ t: 'The end of words', tip: 'Finish your words: works, signed, want. French often drops the last sound. In English it carries the meaning.', say: ['He works and sells apps.', 'We signed the contract.', 'The clients want it fast.'] },
+{ t: 'Past with -ed', tip: 'Worked ends like "workt", called like "calld". Only after t or d you add a part: want-id, need-id.', say: ['I worked late.', 'She called me.', 'They wanted a discount.'] },
+{ t: 'The English R', tip: 'Round your lips, and let your tongue touch nothing. It never comes from the throat.', say: ["Really? I'm ready.", 'The price is right.', "I'll write a report."] },
+{ t: 'Go and call', tip: '"Go, phone, know" move from o to oo. "Call, talk, bought" stay still.', say: ["I don't know.", 'Call me on my phone.', 'We talked about it.'] },
+{ t: 'Linking words', tip: 'Words stick together: "check it out" sounds like "che-ki-tout".', say: ['Check it out.', 'Pick it up.', 'Not at all.'] },
+{ t: 'The music of questions', tip: 'Yes/no questions go up at the end. Questions with where, why, when go down.', say: ['Do you like it?', 'Where do you live?', 'Can we start?'] },
+{ t: 'The beat', tip: 'Hit the important words and run over the small ones. That beat is what people follow.', say: ['I need to send it today.', 'We can do it for you.', 'What do you want to do?'] },
+{ t: 'Calm and clear', tip: 'Nobody needs you to sound British. Clear words, short pauses and a strong beat: people understand you.', say: ['Let me explain.', "Here's how it works.", 'Does that make sense?'] }
 ];
 
 // "Teach it": explain like a teacher to a 12-year-old
@@ -266,9 +316,9 @@ F90.benchmarkPrompt = 'Introduce yourself and explain why you want to speak Engl
 
 // Real-world listening (bonus), by phase
 F90.resources = {
-  1: [['BBC Learning English: 6 Minute English', 'https://www.bbc.co.uk/learningenglish/english/features/6-minute-english'], ['VOA Learning English (slow news)', 'https://learningenglish.voanews.com/'], ['British Council: B1 listening', 'https://learnenglish.britishcouncil.org/skills/listening/b1-listening']],
-  2: [['NPR: The Indicator (10-min business stories)', 'https://www.npr.org/podcasts/510325/the-indicator-from-planet-money'], ['TED-Ed (short animated lessons)', 'https://www.youtube.com/@TEDEd'], ['BBC Learning English: 6 Minute English', 'https://www.bbc.co.uk/learningenglish/english/features/6-minute-english']],
-  3: [['NPR: How I Built This (founders’ stories)', 'https://www.npr.org/podcasts/510313/how-i-built-this'], ['Y Combinator (startup talks)', 'https://www.youtube.com/@ycombinator'], ['Hard Fork (tech news podcast)', 'https://www.nytimes.com/column/hard-fork']]
+  1: [['BBC Learning English: 6 Minute English', 'https://www.bbc.co.uk/learningenglish/english/features/6-minute-english'], ['Bob the Canadian (slow, clear, friendly)', 'https://www.youtube.com/@LearnEnglishwithBobtheCanadian'], ['VOA Learning English (slow news)', 'https://learningenglish.voanews.com/']],
+  2: [['TED-Ed (short animated lessons)', 'https://www.youtube.com/@TEDEd'], ['BBC Learning English: 6 Minute English', 'https://www.bbc.co.uk/learningenglish/english/features/6-minute-english'], ['NPR: The Indicator (10-min business stories)', 'https://www.npr.org/podcasts/510325/the-indicator-from-planet-money']],
+  3: [['Y Combinator (startup talks)', 'https://www.youtube.com/@ycombinator'], ['NPR: How I Built This (founders’ stories)', 'https://www.npr.org/podcasts/510313/how-i-built-this'], ['Hard Fork (tech news podcast)', 'https://www.nytimes.com/column/hard-fork']]
 };
 
 // Month 3: real-world missions (every other day, days 62–90). Use English outside the app.

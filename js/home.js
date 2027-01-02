@@ -277,16 +277,17 @@ function homeTools() {
 function homeEnglish() {
     let me = null;
     try { const s = JSON.parse(localStorage.getItem('f90-state-v1')); if (s && s.startDate) me = { startDate: s.startDate, updatedAt: s.updatedAt || 0, streak: homeEnglishStreak(s) }; } catch (e) { me = null; }
-    if (homeFluent && homeFluent.startDate && (!me || homeFluent.updatedAt > me.updatedAt)) me = homeFluent;
+    if (homeFluent && (!me || homeFluent.updatedAt > me.updatedAt)) me = homeFluent.startDate ? homeFluent : null;      // null : remis à zéro sur un autre appareil
     if (!me || !HOME_DAY.test(me.startDate)) return 'Ton programme d’anglais de 90 jours';
     const n = -homeGap(me.startDate) + 1;
     if (n < 1) return `Ton programme commence ${homeDate(me.startDate)}`;
     if (n > 90) return 'Programme de 90 jours terminé';
     return `Jour ${n} sur 90${me.streak ? `, série de ${homeN(me.streak, 'jour')}` : ', pas de série en cours'}`;
 }
-/** Même règle que Fluent90 : un jour compte quand les séances du matin et de midi sont faites. */
+/** Même règle que Fluent90 : matin + midi, et 3 minutes de voix avec la nouvelle méthode (method 2). */
 function homeEnglishStreak(s) {
-    const ok = k => ['m1', 'm2', 'd1', 'd2'].every(t => (((s.days || {})[k] || {}).tasks || {})[t]);
+    const m2 = s.method === 2, need = m2 ? ['a1', 'a2', 'a3', 'b1', 'b2'] : ['m1', 'm2', 'd1', 'd2'];
+    const ok = k => { const r = (s.days || {})[k] || {}; return need.every(t => (r.tasks || {})[t]) && (!m2 || Object.values(r.voice || {}).reduce((a, b) => a + (+b || 0), 0) >= 179.5); };
     const d = new Date(); let c = 0;
     if (!ok(localDateStr(d))) d.setDate(d.getDate() - 1);
     while (localDateStr(d) >= s.startDate && ok(localDateStr(d))) { c++; d.setDate(d.getDate() - 1); }
@@ -295,9 +296,9 @@ function homeEnglishStreak(s) {
 whenSignedIn(u => {
     const ref = firebase.database().ref('fluent90/' + u.uid);
     Promise.all([ref.child('meta').once('value'), ref.child('status').orderByKey().limitToLast(1).once('value')]).then(([m, s]) => {
-        const meta = m.val(); if (!meta || !meta.startDate) return;
+        const meta = m.val(); if (!meta) return;
         const [day, st] = Object.entries(s.val() || {})[0] || ['', {}];
-        homeFluent = { startDate: meta.startDate, updatedAt: meta.updatedAt || 0, streak: day && homeGap(day) >= -1 ? (st.streak || 0) : 0 };
+        homeFluent = { startDate: meta.startDate || null, updatedAt: meta.updatedAt || 0, streak: day && homeGap(day) >= -1 ? (st.streak || 0) : 0 };
         homeTouch();
     }).catch(() => {});
 });

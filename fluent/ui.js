@@ -98,7 +98,7 @@ function renderToday() {
         <div class="hero-main">
             <div class="eyebrow">${over ? 'Bonus days' : `Phase ${p.phase} · ${esc(ph.name)}`} · ${esc(niceDate(t))}</div>
             <h1>Day ${n}<small> / ${PROGRAM_DAYS}</small></h1>
-            <p class="muted">${over ? 'Your 90 days are done. Keep the habit: the program continues with phase 3 sessions.' : esc(ph.sub)}</p>
+            <p class="muted">${over ? 'Your 90 days are done. Keep the habit: the program continues with phase 3 sessions.' : S.goal ? `So that ${esc(S.goal.text)}` : esc(ph.sub)}</p>
             <div class="hero-chips">
                 <span class="pill ${st ? 'hot' : ''}">${ic('ph-fire')} ${st}-day streak</span>
                 <span class="pill">${ic('ph-chart-line-up')} ${c.label} · ${c.pct}% to ${c.next}</span>
@@ -107,12 +107,15 @@ function renderToday() {
         </div>
         <div class="hero-ring">${ring(done / total)}<div class="ring-txt"><b>${done}/${total}</b><span>tasks</span></div></div>
     </section>
-    <div class="strict ${complete ? 'ok' : ''}">
-        ${complete ? `${ic('ph-seal-check')} <span><b>Day ${n} complete.</b> Streak safe. See you tomorrow at 07:00.</span>`
-                   : `${ic('ph-warning-octagon')} <span><b>${left} task${left > 1 ? 's' : ''} left</b> · about ${hoursLeft} h before midnight. ${keepsStreak(t) ? 'Streak safe today (morning + midday done). Finish the evening for the full day.' : 'Do the morning AND midday sessions today, or your streak goes back to 0.'}</span>`}
+    ${S.method === 1 ? switchCardHTML() : ''}
+    <div class="strict ${keepsStreak(t) ? 'ok' : ''}">
+        ${complete && keepsStreak(t) ? `${ic('ph-seal-check')} <span><b>Day ${n} complete.</b> Streak safe. See you tomorrow at 07:00.</span>`
+                   : `${ic('ph-warning-octagon')} <span><b>${left} task${left > 1 ? 's' : ''} left</b> · about ${hoursLeft} h before midnight. ${keepsStreak(t) ? 'Streak safe today. Finish the rest for the full day (+50 XP).' : S.method === 1 ? 'Do the morning AND midday sessions today, or your streak goes back to 0.' : `For your streak: ${streakNeeds(p, t).join(' + ')}.`}</span>`}
     </div>
     <div class="drops">${p.drops.map(d => dropHTML(d, t)).join('')}</div>
-    <div class="grid-2">
+    ${S.method === 1 ? '' : voiceCardHTML(t)}
+    <div class="${S.method === 1 ? 'grid-2' : 'grid-3'}">
+        ${S.method === 1 ? '' : talkCardHTML(n)}
         <section class="card">
             <div class="card-head"><h3>${ic('ph-book-open-text')} Episode ${p.phase === 1 ? themeIndex(n) + 1 : ''} · ${esc(p.phase === 1 ? p.theme.s.t : (S.aiDays[n] && S.aiDays[n].story ? S.aiDays[n].story.t : p.theme.t))}</h3><span class="tag">${esc(p.theme.t)}</span></div>
             <p class="muted small">${p.phase === 1 ? "Sam's Big Pitch: a founder from Douala takes his app to London. One episode a day." : 'Season 2: Sam grows his company abroad. New episode written for you every day.'}</p>
@@ -127,10 +130,10 @@ function renderToday() {
     ${drillsDue().filter(([, d]) => !d.mastered).length ? `<section class="card note glow">${ic('ph-target')} <div><b>Bonus tonight: your custom drill${drillsDue().length > 1 ? 's' : ''}.</b> ${drillsDue().filter(([, d]) => !d.mastered).map(([id, d]) => `<button class="btn small" data-drill="${esc(id)}">${esc(d.title)}</button>`).join(' ')}</div></section>` : ''}
     ${coachCardHTML()}
     ${!Install.standalone() ? `<section class="card note">${ic('ph-download-simple')} <div><b>Install Fluent 90 on your phone.</b> One tap from your home screen, full screen, faster. <button class="btn small primary" data-act="install">Install</button></div></section>` : ''}
-    ${!AI.hasKey() ? `<section class="card note">${ic('ph-sparkle')} <div><b>Unlock your AI partner.</b> Add your free Gemini key: role-plays, corrections and a new episode every day from day 31. <button class="btn small" data-act="settings">Add key</button></div></section>` : ''}
+    ${!AI.hasKey() ? `<section class="card note">${ic('ph-chat-text')} <div><b>Unlock your AI partner.</b> Add your free Gemini key: role-plays, corrections and a new episode every day from day 31. <button class="btn small" data-act="settings">Add key</button></div></section>` : ''}
     ${!Sync.user ? `<section class="card note">${ic('ph-device-mobile')} <div><b>Phone + PC?</b> Sign in with Google to sync your progress and get reminders at 07:00 · 13:00 · 20:00. <button class="btn small" data-act="signin">Sign in</button></div></section>` : ''}`;
     $$('[data-task]', el).forEach(b => b.addEventListener('click', () => { const task = p.tasks.find(x => x.id === b.dataset.task); openTask(task, { daily: true }); }));
-    bindCoachCard(el);
+    bindCoachCard(el); bindMethodCards(el); bindSwitchCard(el);
     $$('[data-drill]', el).forEach(b => b.addEventListener('click', () => openDrill(b.dataset.drill)));
 }
 // ----- weekly coach brief (the AI studies your data once a week and sets your focus) -----
@@ -140,7 +143,7 @@ function coachCardHTML() {
     const wkLabel = /^w\d+$/.test(wk) ? 'week ' + wk.slice(1) : 'this week';
     if (!r) return `<section class="card coach-card"><div class="card-head"><h3>${ic('ph-brain')} Coach brief</h3><span class="tag">${wkLabel}</span></div>
         <p class="muted small">${weeklyPending ? `${ic('ph-hourglass')} Your coach is studying your data…` : 'Once a week, your coach studies everything you did (level, speed, mistakes, missed days) and sets ONE focus for the next 7 days.'}</p>
-        <div class="row"><button class="btn small primary" data-coach ${weeklyPending ? 'disabled' : ''}>${ic('ph-sparkle')} Get my diagnosis</button></div></section>`;
+        <div class="row"><button class="btn small primary" data-coach ${weeklyPending ? 'disabled' : ''}>${ic('ph-chat-text')} Get my diagnosis</button></div></section>`;
     return `<section class="card coach-card glow"><div class="card-head"><h3>${ic('ph-brain')} Coach brief</h3><span class="tag ${old ? '' : 'ok'}">${old ? 'last week' : wkLabel}</span></div>
         <p class="small">${esc(r.diagnosis)}</p>
         <div class="focus">${ic('ph-crosshair')}<div><small class="muted">Focus this week</small><br><b>${esc(r.focus)}</b><br><span class="muted small">${esc(r.focus_why || '')}</span></div></div>
@@ -194,23 +197,25 @@ function onboardingHTML() {
         <div class="hero-main">
             <div class="eyebrow">FLUENT 90</div>
             <h1>Speak English in 90 days.</h1>
-            <p class="muted">Three short sessions a day. Real phrases, real conversations, your own AI partner. No grammar lessons.</p>
+            <p class="muted">You learn to speak by speaking. 40 minutes a day, half of it out loud, in three short sessions.</p>
         </div>
     </section>
     <div class="grid-3">
-        <section class="card step">${ic('ph-sun-horizon')}<h3>Morning · 10 min</h3><p class="muted small">Silent. Phrase cards + one episode of Sam's story with headphones.</p></section>
-        <section class="card step">${ic('ph-sun')}<h3>Midday · 10 min</h3><p class="muted small">Silent. Answer situations fast, no translation. Write a few lines.</p></section>
-        <section class="card step">${ic('ph-moon-stars')}<h3>Evening · 20 min</h3><p class="muted small">At home, out loud. Shadowing, speaking rounds, role-plays with AI.</p></section>
+        <section class="card step">${ic('ph-sun-horizon')}<h3>Morning · 18 min</h3><p class="muted small">At home, out loud. Build sentences, repeat yesterday's episode, give your talk.</p></section>
+        <section class="card step">${ic('ph-sun')}<h3>Midday · 10 min</h3><p class="muted small">Silent, with headphones. A new episode of Sam's story and your phrase cards.</p></section>
+        <section class="card step">${ic('ph-moon-stars')}<h3>Evening · 12 min</h3><p class="muted small">Type or talk. A conversation with your AI partner and five fast answers.</p></section>
     </div>
     <section class="card rules">
         <h3>${ic('ph-gavel')} The rules</h3>
         <ul>
-            <li><b>Strict streak.</b> Your streak lives if you finish the morning AND midday sessions every day. Miss them once: back to 0. The evening session completes the day (+50 XP bonus).</li>
+            <li><b>Your voice keeps the streak.</b> Morning + midday sessions + 3 minutes of real voice, every day. Miss it once: back to 0. The evening completes the day (+50 XP).</li>
+            <li><b>One talk, three mornings.</b> First take with corrections, then faster, then live with someone who asks questions. You hear the progress in three days.</li>
+            <li><b>Nothing is used once.</b> What you hear at midday, you say the next morning. Old talks come back every week, without warning.</li>
+            <li><b>No translation.</b> Broken English is fine. Silence is not.</li>
             <li><b>XP is earned.</b> The more you get right, the more XP you get. Doing an exercise badly gives only 20%.</li>
-            <li><b>No translation.</b> Think in simple English. Broken English is fine. Silence is not.</li>
-            <li><b>Every day, you speak.</b> From day 1. Nobody hears you, so there is nothing to be afraid of.</li>
-            <li><b>Your level is measured,</b> not guessed: listening, speaking speed, pauses and phrases you really know.</li>
+            <li><b>Listen more, if you can.</b> 20 minutes of easy English while you do something else. It is a bonus, never an obligation.</li>
         </ul>
+        <p class="muted small mt">What to expect: in 90 days you speak with ease about your life, your work and the situations you practised. Full fluency takes longer: one level asks for about 200 hours.</p>
     </section>
     <section class="card start">
         <div class="start-step ${pl ? 'ok' : ''}">
@@ -218,18 +223,20 @@ function onboardingHTML() {
             <div><b>Placement test · 4 min</b><p class="muted small">${pl ? `Your starting level: <b>${cefrLabel(S.startLevel)}</b> (${S.startLevel.toFixed(1)}). Retake it if you want.` : '8 audio questions + 6 natural phrases. Headphones on.'}</p></div>
             <button class="btn ${pl ? '' : 'primary'}" data-act="placement">${pl ? 'Retake' : 'Start test'}</button>
         </div>
+        ${goalStepHTML()}
         <div class="start-step">
-            <span class="num">2</span>
+            <span class="num">3</span>
             <div><b>Start my 90 days</b><p class="muted small">Day 1 is today (${esc(niceDate(today()))}). Day 90 is ${esc(niceDate(addDays(today(), 89)))}.</p></div>
-            <button class="btn primary" data-act="start" ${pl ? '' : 'disabled'}>Start now</button>
+            <button class="btn primary" data-act="start" ${pl && S.goal ? '' : 'disabled'}>Start now</button>
         </div>
     </section>`;
 }
 function bindOnboarding(el) {
     $('[data-act="placement"]', el).addEventListener('click', () => openTask({ id: 'placement', type: 'placement', title: 'Placement test', icon: 'ph-target', mins: 4, xp: 0 }, { daily: false }));
+    bindGoalStep(el);
     $('[data-act="start"]', el).addEventListener('click', () => {
         if (!confirm('Start your 90 days today? From now on, every missed day resets your streak.')) return;
-        S.startDate = today(); save();
+        S.startDate = today(); S.method = 2; save();
         toast(`${ic('ph-rocket-launch')} Day 1 starts now. Let's go!`, 'good');
         show('today');
     });
@@ -283,6 +290,7 @@ const Player = {
             ${dayComplete ? `<div class="fire">${ic('ph-fire')}</div><h2>Day ${n} complete!</h2><p>Streak: <b>${streak()} day${streak() > 1 ? 's' : ''}</b>. +50 bonus XP. Tomorrow, 07:00.</p>`
                           : `<div class="check">${ic('ph-check-circle')}</div><h2>${esc(summary.title || 'Done!')}</h2>`}
             ${summary.html ? `<div class="done-sum">${summary.html}</div>` : ''}
+            ${ctx.daily && S.method === 2 ? `<p class="small muted">${keepsStreak(today()) ? 'Streak safe today.' : `For your streak: ${streakNeeds(p, today()).join(' + ')}.`}</p>` : ''}
             <p class="xp" data-xp>+${gained} XP${gained < base ? ` <small>/ ${base} · ${ctx.pendingAI ? 'the rest depends on your coach score' : 'the more you get right, the more you earn'}</small>` : ''}</p>
             <div class="row center">
                 ${next ? `<button class="btn primary" data-next>${ic(next.icon)} Next: ${esc(next.title)}</button>` : ''}
@@ -333,7 +341,7 @@ function micButton(label = 'Speak') { return `<button class="btn mic" data-mic>$
 function noMicNote() { return `<p class="warn small">${ic('ph-info')} Speech recognition is not available in this browser. Use Chrome on Android or PC for scores. You can still practise out loud.</p>`; }
 
 // Speaking round with live transcript, used by 4/3/2, teach, retell, benchmark
-function speakingRound(box, { seconds, onDone, label = 'Start speaking' }) {
+function speakingRound(box, { seconds, onDone, label = 'Start speaking', record = false }) {
     box.innerHTML = `<div class="round">
         <div class="big-timer">${fmtTime(seconds)}</div>
         <div class="live" data-live><span class="muted">Your words will appear here…</span></div>
@@ -341,26 +349,43 @@ function speakingRound(box, { seconds, onDone, label = 'Start speaking' }) {
         ${Mic.ok ? '' : noMicNote()}
     </div>`;
     const timerEl = $('.big-timer', box), live = $('[data-live]', box), go = $('[data-go]', box);
-    let left = seconds, iv = null, ctrl = null, running = false;
+    let left = seconds, iv = null, ctrl = null, running = false, rec = null, stream = null, clip = null;
+    const stopRec = () => { try { rec && rec.state !== 'inactive' && rec.stop(); } catch (e) {} if (stream) stream.getTracks().forEach(t => t.stop()); };
+    // On a computer your voice is also recorded, so you can listen back (it stays in this tab)
+    const startRec = async () => {
+        try {
+            stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            if (!running) return stopRec();
+            const parts = []; rec = new MediaRecorder(stream);
+            rec.ondataavailable = e => { if (e.data.size) parts.push(e.data); };
+            clip = new Promise(ok => { rec.onstop = () => ok(parts.length ? URL.createObjectURL(new Blob(parts, { type: rec.mimeType || 'audio/webm' })) : null); });
+            rec.start();
+        } catch (e) { clip = null; }
+    };
     const stop = () => {
         if (!running) return;
         running = false; clearInterval(iv);
         go.disabled = true; go.innerHTML = `${ic('ph-hourglass')} Processing…`;
-        if (ctrl) ctrl.stop(); else onDone({ text: '', sec: seconds - left, pauses: 0, error: 'unsupported' });
+        if (ctrl) ctrl.stop(); else { addDev('voice', seconds - left); onDone({ text: '', sec: seconds - left, pauses: 0, error: 'unsupported' }); }
     };
     go.addEventListener('click', () => {
         if (running) { stop(); return; }
         running = true; left = seconds;
         go.classList.add('rec'); go.innerHTML = `${ic('ph-stop')} Stop`;
         iv = setInterval(() => { left--; timerEl.textContent = fmtTime(Math.max(0, left)); timerEl.classList.toggle('low', left <= 10); if (left <= 0) stop(); }, 1000);
+        if (record && canRecord()) startRec();
         if (Mic.ok) {
-            ctrl = Mic.listen({ long: true, onText: t => { live.textContent = t; live.scrollTop = live.scrollHeight; }, onEnd: r => {
-                if (r.error && /not-allowed|audio-capture/.test(r.error)) toast('Microphone blocked. Allow it in the browser settings.', 'bad');
-                onDone(Object.assign(r, { sec: Math.min(r.sec, seconds + 1) }));
+            ctrl = Mic.listen({ long: true, onText: t => { live.textContent = t; live.scrollTop = live.scrollHeight; }, onEnd: async r => {
+                clearInterval(iv); stopRec();
+                if (!box.isConnected) return;
+                // Microphone refused: nothing was said, so the round does not count
+                if (micBlocked(r)) { running = false; go.disabled = false; go.classList.remove('rec'); go.innerHTML = `${ic('ph-microphone')} ${esc(label)}`; timerEl.textContent = fmtTime(seconds); return; }
+                const audio = clip ? await Promise.race([clip, new Promise(ok => setTimeout(() => ok(null), 1500))]) : null;
+                onDone(Object.assign(r, { sec: Math.min(r.sec, seconds + 1), audio }));
             } });
         }
     });
-    return { stop, cleanup: () => { clearInterval(iv); if (ctrl) ctrl.stop(); } };
+    return { stop, cleanup: () => { clearInterval(iv); stopRec(); if (ctrl) ctrl.stop(); } };
 }
 function metricsHTML(m) {
     return `<div class="metrics"><div><b>${m.words}</b><span>words</span></div><div><b>${m.wpm}</b><span>words/min</span></div><div><b>${m.pauses}</b><span>long pauses</span></div><div><b>${m.distinct}</b><span>different words</span></div></div>`;
@@ -370,7 +395,7 @@ async function aiFeedbackBlock(container, { kind, text, extra = '' }) {
     const pctx = Player.ctx; if (pctx) pctx.pendingAI = true;
     const box = document.createElement('div');
     box.className = 'ai-box';
-    box.innerHTML = `<div class="ai-load">${ic('ph-sparkle')} Your coach is reading what you said…</div>`;
+    box.innerHTML = `<div class="ai-load">${ic('ph-chat-text')} Your coach is reading what you said…</div>`;
     container.appendChild(box);
     try {
         const j = await Brain.run('speak', { kind, text, extra });
@@ -382,7 +407,7 @@ async function aiFeedbackBlock(container, { kind, text, extra = '' }) {
             if (bonus) { S.xp += bonus; if (pctx.daily) dayRec().xp = (dayRec().xp || 0) + bonus; pctx.xpGiven += bonus; toast(`+${bonus} XP for accuracy (${Math.round(sc * 100)}%)`, 'good'); const x = $('[data-xp]'); if (x) x.textContent = `+${pctx.xpGiven} XP / ${pctx.xpBase}`; }
         }
         save({ silent: true });
-        box.innerHTML = `<div class="ai-head">${ic('ph-sparkle')} Coach</div>
+        box.innerHTML = `<div class="ai-head">${ic('ph-chat-text')} Coach</div>
             ${scoresHTML(j.scores)}
             ${j.win ? `<p class="good">${ic('ph-thumbs-up')} ${esc(j.win)}</p>` : ''}
             ${fixesHTML(j.fixes)}
@@ -417,7 +442,7 @@ function mcq(container, q, seed, onAnswer) {
 }
 
 // ================= EXERCISES =================
-const RUNNERS = {};
+const RUNNERS = Object.assign({}, METHOD_RUNNERS);
 
 // ----- Placement test -----
 RUNNERS.placement = (body, ctx) => {
@@ -484,12 +509,27 @@ RUNNERS.cards = async (body, ctx) => {
         body.innerHTML = `<div class="progress-line"><div style="width:${pct}%"></div></div>
         <p class="eyebrow">Review · ${queue.length} left</p>
         <div class="flash"><p class="prompt">How do you say it in English?</p><p class="fr big">${esc(c.fr || '…')}</p><div class="back" hidden><p class="en">${esc(c.en)}</p><div data-a></div></div></div>
-        <div class="row center" data-show><button class="btn primary">${ic('ph-eye')} Show</button></div>
+        <div class="row center" data-show><button class="btn primary" data-see>${ic('ph-eye')} Show</button>${Mic.ok ? micButton('Say it') : ''}</div><div data-heard></div>
         <div class="grades" hidden>
             <button class="g0" data-g="0">Again<small>forgot</small></button><button class="g1" data-g="1">Hard<small>slow</small></button>
             <button class="g2" data-g="2">Good<small>got it</small></button><button class="g3" data-g="3">Easy<small>instant</small></button>
         </div>`;
-        $('[data-show] button', body).addEventListener('click', () => {
+        const mic = $('[data-mic]', body);
+        if (mic) mic.addEventListener('click', () => {
+            if (mic.classList.contains('rec')) return;
+            mic.classList.add('rec'); $('span', mic).textContent = 'Listening…';
+            const l = Mic.listen({ onEnd: r => {
+                if (!mic.isConnected) return;
+                mic.classList.remove('rec'); $('span', mic).textContent = 'Say it';
+                if (micBlocked(r) || !r.text) return;
+                addDev('said', 1);
+                const pct = matchScore(c.en, r.text).pct;
+                $('[data-heard]', body).innerHTML = `<p class="small center ${pct >= 75 ? 'ok' : 'muted'}">You said: ${esc(r.text)} (${pct}%)</p>`;
+                $('[data-see]', body).click();
+            } });
+            ctx.cleanup(() => l.stop());
+        });
+        $('[data-see]', body).addEventListener('click', () => {
             $('.back', body).hidden = false; $('[data-show]', body).hidden = true; $('.grades', body).hidden = false;
             $('[data-a]', body).appendChild(audioBar(c.en, { whole: true })); TTS.speak(c.en, { whole: true });
         });
@@ -527,40 +567,54 @@ RUNNERS.listen = async (body, ctx) => {
     const qs = st.q.slice(0, 3);
     qs.forEach((q, i) => mcq($('[data-q]', body), q, n * 31 + i, (first, ok) => {
         if (first) firstOk++;
-        if (!ok) { toast('Not quite. Listen again 🎧'); return; }
+        if (!ok) { toast('Not quite. Listen again.'); return; }
         solved++;
         if (solved === qs.length) {
             tr.classList.remove('blur');
             const acc = firstOk / qs.length;
             if (ctx.daily) { S.metrics.listen.push({ d: today(), acc, lvl: st.lvl }); S.metrics.listen = S.metrics.listen.slice(-60); }
-            ctx.finish({ score: qs.length ? firstOk / qs.length : 1, title: 'Episode understood', html: `<p>First-try answers: <b>${firstOk}/${qs.length}</b>. ${acc === 1 ? 'Perfect.' : 'Read the text once more and listen again tonight.'}</p>` });
+            ctx.finish({ score: qs.length ? firstOk / qs.length : 1, title: 'Episode understood', html: `<p>First-try answers: <b>${firstOk}/${qs.length}</b>. ${acc === 1 ? 'Perfect.' : 'Read the text once more.'}${S.method === 2 && ctx.daily ? ' Tomorrow morning, you say it out loud.' : ''}</p>` });
         }
     }));
     setTimeout(() => { if (Player.ctx === ctx) TTS.speak(st.x, { onsentence: i => { $$('[data-s]', tr).forEach(s => s.classList.toggle('cur', +s.dataset.s === i)); } }); }, 400);
 };
 
-// ----- Reflex: answer fast, no translation -----
+// ----- Reflex: answer fast, no translation. Speed counts for 30%, the answer itself for 70%. -----
 RUNNERS.reflex = (body, ctx) => {
     const items = pickN(D.reflex, 5, ctx.n * 7 + (ctx.daily ? 0 : Date.now() % 1000));
-    const target = ctx.phase === 1 ? 8 : ctx.phase === 2 ? 5 : 3;
-    const lat = [];
+    const target = ctx.phase === 1 ? 8 : ctx.phase === 2 ? 5 : 3, ai = AI.hasKey();
+    const got = [];
     let i = 0;
-    const step = () => {
-        if (i >= items.length) {
-            const a = avg(lat) || 0;
-            S.metrics.reflex.push({ d: today(), avg: Math.round(a * 10) / 10 }); S.metrics.reflex = S.metrics.reflex.slice(-60);
-            return ctx.finish({ score: a ? Math.min(1, target / a) : 1, title: 'Reflexes trained', html: `<p>Average start time: <b>${a.toFixed(1)} s</b> (goal: under ${target} s). ${a <= target ? 'Fast. No time to translate: good.' : 'Start with a ready-made opener: "Sorry…", "Let me…", "I think…".'}</p>` });
+    const end = async () => {
+        const a = avg(got.map(x => x.lat)) || 0, speed = avg(got.map(x => Math.min(1, target / Math.max(0.1, x.lat))));
+        S.metrics.reflex.push({ d: today(), avg: Math.round(a * 10) / 10 }); S.metrics.reflex = S.metrics.reflex.slice(-60);
+        let fit = got.every(x => x.fit != null) ? avg(got.map(x => x.fit)) : null;
+        body.innerHTML = '<div data-rs></div>';
+        const rs = $('[data-rs]', body);
+        if (ai) {
+            rs.innerHTML = `<div class="ai-load">${ic('ph-chat-text')} Your coach checks the five answers…</div>`;
+            try {
+                const j = await Brain.run('reflexCheck', { items: got });
+                if (Player.ctx !== ctx) return;
+                fit = avg(j.results.map(x => x.fit / 2));
+                logMistakes(j.results.map(x => x.fix).filter(Boolean), 'reflex');
+                rs.innerHTML = got.map((x, k) => { const q = j.results[k]; return `<div class="fix"><small>${esc(x.sit)}</small><p>${esc(x.said)} <span class="tag ${q.fit === 2 ? 'ok' : ''}">${['does not work', 'almost', 'works'][q.fit]}</span></p>${q.fit < 2 || q.fix ? `<b>${esc(q.better)}</b>` : ''}</div>`; }).join('');
+            } catch (e) { if (Player.ctx !== ctx) return; rs.innerHTML = `<p class="muted small">${ic('ph-cloud-warning')} Your answers could not be checked: ${esc(e.message)}</p>`; }
         }
+        ctx.finish({ score: fit == null ? speed * 0.5 : 0.7 * fit + 0.3 * speed, title: 'Reflexes trained', html: `${fit == null ? '' : `<p>Answers that work: <b>${Math.round(fit * 100)}%</b>.</p>`}<p>Average start time: <b>${a.toFixed(1)} s</b> (goal: under ${target} s). ${a <= target ? 'No time to translate: good.' : 'Start with a ready-made opener: "Sorry…", "Let me…", "I think…".'}</p>` });
+    };
+    const step = () => {
+        if (i >= items.length) return end();
         const [sit, model] = items[i];
         body.innerHTML = `<div class="progress-line"><div style="width:${i * 20}%"></div></div>
-        <p class="eyebrow">Situation ${i + 1}/5 · start typing in under ${target} s</p>
+        <p class="eyebrow">Situation ${i + 1}/5 · start in under ${target} s</p>
         <div class="situation">${esc(sit)}</div>
         <div class="big-timer small" data-t>0.0 s</div>
-        <textarea class="input" rows="2" data-in placeholder="Type your answer in English. Simple is perfect."></textarea>
+        <textarea class="input" rows="2" data-in placeholder="Type or say your answer in English. Simple is perfect."></textarea>
         <div class="starters">${['Sorry, ', 'Excuse me, ', 'Let me ', 'I think ', 'Could you '].map(s => `<button class="chip-btn" data-st="${esc(s)}">${esc(s.trim())}…</button>`).join('')}</div>
-        <div class="row"><button class="btn primary" data-go disabled>Check</button></div>
+        <div class="row"><button class="btn primary" data-go disabled>Check</button>${Mic.ok ? micButton('Say it') : ''}</div>
         <div data-res></div>`;
-        const t0 = performance.now(), inp = $('[data-in]', body), tEl = $('[data-t]', body), go = $('[data-go]', body);
+        const t0 = performance.now(), inp = $('[data-in]', body), tEl = $('[data-t]', body), go = $('[data-go]', body), mic = $('[data-mic]', body);
         let started = null;
         const iv = setInterval(() => { const s = started != null ? started : (performance.now() - t0) / 1000; tEl.textContent = s.toFixed(1) + ' s'; tEl.classList.toggle('low', s > target); }, 100);
         ctx.cleanup(() => clearInterval(iv));
@@ -568,12 +622,18 @@ RUNNERS.reflex = (body, ctx) => {
         inp.addEventListener('input', () => { mark(); go.disabled = countWords(inp.value) < 3; });
         $$('[data-st]', body).forEach(b => b.addEventListener('click', () => { mark(); inp.value = b.dataset.st; inp.focus(); go.disabled = true; }));
         inp.focus();
+        if (mic) mic.addEventListener('click', () => {
+            if (mic.classList.contains('rec')) return;
+            mic.classList.add('rec'); $('span', mic).textContent = 'Listening…';
+            const c = Mic.listen({ onText: t => { mark(); inp.value = t; }, onEnd: r => { if (!mic.isConnected) return; mic.classList.remove('rec'); $('span', mic).textContent = 'Say it'; if (micBlocked(r) || !r.text) return; addDev('said', 1); inp.value = r.text; go.disabled = countWords(r.text) < 3; } });
+            ctx.cleanup(() => c.stop());
+        });
         go.addEventListener('click', () => {
-            lat.push(started || 0);
-            go.disabled = true; inp.disabled = true;
-            $('[data-res]', body).innerHTML = `<div class="model"><small>A natural answer</small><p>${esc(model)}</p><div class="row"><button class="btn small" data-say>${ic('ph-speaker-high')} Listen</button><button class="btn primary small" data-next>Next ${ic('ph-arrow-right')}</button></div></div>`;
+            const x = { sit, said: inp.value.trim(), lat: started || 0, fit: null }; got.push(x);
+            go.disabled = true; inp.disabled = true; if (mic) mic.remove();
+            $('[data-res]', body).innerHTML = `<div class="model"><small>A natural answer</small><p>${esc(model)}</p><div class="row">${ai ? `<button class="btn primary" data-next="">Next ${ic('ph-arrow-right')}</button>` : `<button class="btn primary" data-next="1">Mine works too</button><button class="btn" data-next="0">Mine doesn't</button>`}<button class="btn small" data-say>${ic('ph-speaker-high')} Listen</button></div></div>`;
             $('[data-say]', body).addEventListener('click', () => TTS.speak(model, { whole: true }));
-            $('[data-next]', body).addEventListener('click', () => { clearInterval(iv); i++; step(); });
+            $$('[data-next]', body).forEach(b => b.addEventListener('click', () => { if (b.dataset.next !== '') x.fit = +b.dataset.next; clearInterval(iv); i++; step(); }));
         });
     };
     step();
@@ -680,7 +740,7 @@ RUNNERS.drill = (body, ctx) => {
                 <div class="row"><button class="btn small" data-say>${ic('ph-speaker-high')} Listen</button><button class="btn primary small" data-next>Next ${ic('ph-arrow-right')}</button></div></div>`;
             $('[data-say]', body).addEventListener('click', () => TTS.speak(e.type === 'fill' ? e.prompt.replace('___', e.answers[0]) : e.answers[0], { whole: true, rate: S.settings.playRate || 1 }));
             $('[data-next]', body).addEventListener('click', () => { i++; step(); });
-            if (!ok) logMistakes([{ wrong: said || '(no answer)', right: e.answers[0], why: e.explain, type: 'other' }], 'drill');
+            if (!ok) logMistakes([{ wrong: said || '(no answer)', right: e.answers[0], why: e.explain, type: d.mtype || 'other' }], 'drill');
         };
         if (e.type === 'choose') {
             $$('[data-o]', body).forEach(b => b.addEventListener('click', () => {
@@ -720,7 +780,7 @@ function drillCardHTML() {
         <p class="muted small">Explain what is hard for you, in French or English. Your coach diagnoses the cause, explains the rule and builds 10 exercises just for that. It brings them back on the next evenings until you master them.</p>
         <div class="starters">${DRILL_PRESETS.map(([t], k) => `<button class="chip-btn" data-preset="${k}">${esc(t)}</button>`).join('')}</div>
         <textarea class="input" rows="3" data-req placeholder="Ex : je n'arrive pas à poser des questions au passé (did you...?)"></textarea>
-        <div class="row">${AI.hasKey() ? `<button class="btn primary" data-mkdrill>${ic('ph-sparkle')} Build my drill</button>` : `<button class="btn" data-act="settings">Add your Gemini key first</button>`}</div>
+        <div class="row">${AI.hasKey() ? `<button class="btn primary" data-mkdrill>${ic('ph-chat-text')} Build my drill</button>` : `<button class="btn" data-act="settings">Add your Gemini key first</button>`}</div>
         <div data-drmsg></div>
         ${all.length ? `<div class="drills">${all.map(([id, d]) => `<button class="drill-row ${d.due <= today() && !d.mastered ? 'due' : ''}" data-drill="${esc(id)}"><span>${ic(d.mastered ? 'ph-seal-check' : 'ph-target')}</span><div><b>${esc(d.title)}</b><small>${d.mastered ? 'Mastered' : d.due <= today() ? 'Due today' : 'Next: ' + esc(niceDate(d.due))}${d.runs && d.runs.length ? ` · last ${d.runs[d.runs.length - 1].pct}%` : ''}</small></div>${ic('ph-caret-right')}</button>`).join('')}</div>` : ''}
     </section>`;
@@ -737,7 +797,7 @@ function bindDrillCard(el) {
             const j = await Brain.run('customDrill', { request: req });
             if (!j.exercises || j.exercises.length < 5) throw new Error('Not enough good exercises. Try again or explain more precisely.');
             const id = 'r' + Date.now().toString(36);
-            S.drills[id] = { title: clipTxt(j.title, 60), topic: clipTxt(j.topic, 140), request: clipTxt(req, 500), lesson: clipTxt(j.lesson, 800), lesson_fr: clipTxt(j.lesson_fr, 400), table: j.table || [], exercises: j.exercises, created: today(), due: today(), step: 0, runs: [] };
+            S.drills[id] = { title: clipTxt(j.title, 60), topic: clipTxt(j.topic, 140), mtype: j.mistake_type || 'other', request: clipTxt(req, 500), lesson: clipTxt(j.lesson, 800), lesson_fr: clipTxt(j.lesson_fr, 400), table: j.table || [], exercises: j.exercises, created: today(), due: today(), step: 0, runs: [] };
             save({ silent: true });
             openDrill(id);
         } catch (e) { msg.innerHTML = `<p class="warn small">${ic('ph-cloud-warning')} ${esc(e.message)}</p>`; mk.disabled = false; }
@@ -753,7 +813,7 @@ RUNNERS.mission = (body, ctx) => {
     body.innerHTML = `<p class="eyebrow">Real-world mission · use English outside the app</p>
         <h2 class="mission-t">${ic('ph-rocket-launch')} ${esc(m.t)}</h2>
         <div class="situation">${esc(m.do)}</div>
-        ${AI.hasKey() ? `<button class="btn" data-prep>${ic('ph-sparkle')} Prepare me (script + key phrases)</button><div data-prepres></div>` : ''}
+        ${AI.hasKey() ? `<button class="btn" data-prep>${ic('ph-chat-text')} Prepare me (script + key phrases)</button><div data-prepres></div>` : ''}
         <p class="small mt"><b>Done? Prove it.</b> ${esc(m.proof)}</p>
         <textarea class="input" rows="3" data-in placeholder="In English, at least 10 words."></textarea>
         <div class="row between"><span class="muted small" data-wc>0 / 10 words</span><button class="btn primary" data-go disabled>${ic('ph-check')} Mission done</button></div>`;
@@ -763,10 +823,10 @@ RUNNERS.mission = (body, ctx) => {
     if (prep) prep.addEventListener('click', async () => {
         prep.disabled = true;
         const res = $('[data-prepres]', body);
-        res.innerHTML = `<div class="ai-load">${ic('ph-sparkle')} Your coach is preparing your mission…</div>`;
+        res.innerHTML = `<div class="ai-load">${ic('ph-chat-text')} Your coach is preparing your mission…</div>`;
         try {
             const j = await Brain.run('mission', { m });
-            res.innerHTML = `<div class="ai-box"><div class="ai-head">${ic('ph-sparkle')} Your plan</div>
+            res.innerHTML = `<div class="ai-box"><div class="ai-head">${ic('ph-chat-text')} Your plan</div>
                 <ol class="small">${(j.steps || []).map(x => `<li>${esc(x)}</li>`).join('')}</ol>
                 <div class="better"><small>Ready to use (fill the [brackets])</small><p>${esc(j.script)}</p><button class="btn small" data-say>${ic('ph-speaker-high')} Listen</button></div>
                 ${(j.phrases || []).map((x, k) => `<div class="chunk-add"><span><b>${esc(x.en)}</b> · ${esc(x.fr || '')}</span><button class="btn small" data-add="${k}">${ic('ph-plus')} Card</button></div>`).join('')}
@@ -792,7 +852,7 @@ RUNNERS.write = (body, ctx) => {
     body.innerHTML = `<p class="eyebrow">Write · at least ${min} words</p><div class="situation">${esc(prompt)}</div>
         <p class="muted small">Use 2 of your phrases: ${th.c.slice(0, 4).map(c => `<i>${esc(c[0])}</i>`).join(' · ')}</p>
         <textarea class="input" rows="7" data-in placeholder="Write in English. Short sentences are fine. Don't translate from French: think of the phrases you know."></textarea>
-        <div class="row between"><span class="muted small" data-wc>0 / ${min} words</span><button class="btn primary" data-go disabled>${AI.hasKey() ? `${ic('ph-sparkle')} Correct me` : 'Done'}</button></div>
+        <div class="row between"><span class="muted small" data-wc>0 / ${min} words</span><button class="btn primary" data-go disabled>${AI.hasKey() ? `${ic('ph-chat-text')} Correct me` : 'Done'}</button></div>
         <div data-res></div>`;
     const inp = $('[data-in]', body), go = $('[data-go]', body), wc = $('[data-wc]', body);
     inp.addEventListener('input', () => { const c = countWords(inp.value); wc.textContent = `${c} / ${min} words`; go.disabled = c < min; wc.classList.toggle('ok', c >= min); });
@@ -804,11 +864,11 @@ RUNNERS.write = (body, ctx) => {
             res.innerHTML = `<div class="ai-box"><div class="ai-head">${ic('ph-list-checks')} Check it yourself</div><ul class="check"><li>Every sentence has a verb?</li><li>Past actions in the past (went, did, was)?</li><li>Did you use 2 phrases of the day?</li><li>Read it out loud once.</li></ul></div>`;
             return ctx.finish({ title: 'Text written' });
         }
-        res.innerHTML = `<div class="ai-load">${ic('ph-sparkle')} Your coach is correcting…</div>`;
+        res.innerHTML = `<div class="ai-load">${ic('ph-chat-text')} Your coach is correcting…</div>`;
         try {
             const j = await Brain.run('write', { task: prompt, text, story: retell ? st.x : '' });
             logMistakes(j.fixes, 'write');
-            res.innerHTML = `<div class="ai-box"><div class="ai-head">${ic('ph-sparkle')} Coach · ${esc(j.score)}/10</div>
+            res.innerHTML = `<div class="ai-box"><div class="ai-head">${ic('ph-chat-text')} Coach · ${esc(j.score)}/10</div>
                 ${j.win ? `<p class="good">${ic('ph-thumbs-up')} ${esc(j.win)}</p>` : ''}
                 ${fixesHTML(j.fixes)}
                 <div class="better"><small>Natural version</small><p>${esc(j.corrected)}</p><button class="btn small" data-say>${ic('ph-speaker-high')} Listen</button></div>
@@ -864,7 +924,8 @@ RUNNERS.checkpoint = (body, ctx) => {
 
 // ----- Shadowing -----
 RUNNERS.shadow = (body, ctx) => {
-    const st = storyFor(ctx.n);
+    const method2 = ctx.daily && S.method === 2, day = method2 ? Math.max(1, ctx.n - 1) : ctx.n;
+    const st = storyFor(day);
     const k = ctx.phase === 1 ? 4 : ctx.phase === 2 ? 5 : 6, need = ctx.phase === 1 ? 60 : ctx.phase === 2 ? 70 : 75;
     let pool = sentences(st.x).map(s => s.replace(/^["“]|["”]$/g, '')).filter(s => { const w = countWords(s); return w >= 5 && w <= 18; });
     if (pool.length < k) pool = sentences(st.x);
@@ -895,7 +956,7 @@ RUNNERS.shadow = (body, ctx) => {
         const next = $('[data-next]', body);
         next.addEventListener('click', () => { scores.push(best); i++; step(); });
         const self = $('[data-self]', body);
-        if (self) self.addEventListener('click', () => { best = need; next.hidden = false; self.disabled = true; });
+        if (self) self.addEventListener('click', () => { best = need; addDev('said', 3); addDev('voice', 10); next.hidden = false; self.disabled = true; });
         const mic = $('[data-mic]', body);
         if (mic) mic.addEventListener('click', () => {
             mic.disabled = true; mic.classList.add('rec'); $('span', mic).textContent = 'Listening…';
@@ -904,6 +965,7 @@ RUNNERS.shadow = (body, ctx) => {
                 mic.disabled = false; mic.classList.remove('rec'); $('span', mic).textContent = 'Try again';
                 if (r.error && /not-allowed|audio-capture/.test(r.error)) { toast('Microphone blocked. Allow it in the browser settings.', 'bad'); return; }
                 tries++;
+                if (r.text) addDev('said', 1);
                 const m = matchScore(sent, r.text);
                 best = Math.max(best, m.pct);
                 txt.classList.remove('blur');
@@ -913,47 +975,12 @@ RUNNERS.shadow = (body, ctx) => {
             ctx.cleanup(() => c.stop());
         });
     };
-    step();
-};
-
-// ----- 4 / 3 / 2 speaking -----
-RUNNERS.speak432 = (body, ctx) => {
-    const durs = ctx.phase === 1 ? [120, 90, 60] : ctx.phase === 2 ? [180, 120, 90] : [240, 180, 120];
-    const topic = ctx.opts.topic || pickN(D.topics, 1, ctx.n * 3 + (ctx.daily ? 0 : Date.now() % 997))[0];
-    const rounds = [];
-    let r = 0;
-    const intro = () => {
-        body.innerHTML = `<p class="eyebrow">4 / 3 / 2 · same topic, 3 rounds, less time each round</p>
-        <div class="situation">${esc(topic)}</div>
-        <p class="muted small">Round 1: ${fmtTime(durs[0])} · Round 2: ${fmtTime(durs[1])} · Round 3: ${fmtTime(durs[2])}. Say the same things again, faster and smoother. Don't stop: if a word is missing, explain it with other words. Replace "euh" with a short silence.</p>
-        <div data-box></div>`;
-        round();
-    };
-    const round = () => {
-        const box = $('[data-box]', body);
-        const head = document.createElement('p'); head.className = 'eyebrow mt'; head.textContent = `Round ${r + 1} of 3`;
-        box.innerHTML = ''; box.appendChild(head);
-        const inner = document.createElement('div'); box.appendChild(inner);
-        const sr = speakingRound(inner, { seconds: durs[r], label: `Start round ${r + 1}`, onDone: res => {
-            const m = speechMetrics(res.text, res.sec || durs[r], res.pauses);
-            rounds.push(Object.assign({}, m, { text: res.text }));
-            if (r === 0 && m.words >= 15) { S.metrics.speak.push(Object.assign({ d: today(), kind: '432' }, m)); S.metrics.speak = S.metrics.speak.slice(-80); }
-            r++;
-            if (r < 3) {
-                inner.innerHTML = `${Mic.ok ? metricsHTML(m) : ''}<div class="row center"><button class="btn primary" data-n>Round ${r + 1} (${fmtTime(durs[r])}) ${ic('ph-arrow-right')}</button></div>`;
-                $('[data-n]', inner).addEventListener('click', round);
-            } else end();
-        } });
-        ctx.cleanup(sr.cleanup);
-    };
-    const end = () => {
-        const box = $('[data-box]', body);
-        box.innerHTML = Mic.ok ? `<table class="cmp"><tr><th></th><th>Words</th><th>Words/min</th><th>Pauses</th></tr>${rounds.map((m, k) => `<tr><td>Round ${k + 1}</td><td>${m.words}</td><td>${m.wpm}</td><td>${m.pauses}</td></tr>`).join('')}</table>
-            <p class="muted small">${rounds[2] && rounds[0] && rounds[2].wpm > rounds[0].wpm ? `Speed +${rounds[2].wpm - rounds[0].wpm} words/min from round 1 to 3. That's fluency being built.` : 'Next time, push round 3 faster.'}</p>` : '';
-        aiFeedbackBlock(box, { kind: '4/3/2 (round 3)', text: (rounds[2] || rounds[0] || {}).text || '' });
-        ctx.finish({ title: '3 rounds done' });
-    };
-    intro();
+    if (!method2) return step();
+    const snd = soundOf(ctx.n);
+    body.innerHTML = `<p class="eyebrow">Sound of the week</p><div class="situation">${esc(snd.t)}</div><p class="muted">${esc(snd.tip)}</p><div class="mt" data-snd></div>
+        <div class="row"><button class="btn primary" data-go>${ic('ph-waveform')} Shadow ${ctx.n === 1 ? "today's" : "yesterday's"} episode</button></div>`;
+    snd.say.forEach(x => sayRow($('[data-snd]', body), x, ctx));
+    $('[data-go]', body).addEventListener('click', step);
 };
 
 // ----- Teach it -----
@@ -967,7 +994,7 @@ RUNNERS.teach = (body, ctx) => {
         const m = speechMetrics(res.text, res.sec || sec, res.pauses);
         if (m.words >= 15) { S.metrics.speak.push(Object.assign({ d: today(), kind: 'teach' }, m)); S.metrics.speak = S.metrics.speak.slice(-80); }
         box.innerHTML = Mic.ok ? metricsHTML(m) : '';
-        aiFeedbackBlock(box, { kind: 'teach a concept', text: res.text, extra: `Topic: ${topic}` });
+        aiFeedbackBlock(box, { kind: 'teach', text: res.text, extra: `Topic: ${topic}` });
         ctx.finish({ title: 'Lesson given' });
     } });
     ctx.cleanup(sr.cleanup);
@@ -975,9 +1002,9 @@ RUNNERS.teach = (body, ctx) => {
 
 // ----- Close everything & retell -----
 RUNNERS.retell = (body, ctx) => {
-    const st = storyFor(ctx.n), sec = ctx.phase === 1 ? 60 : ctx.phase === 2 ? 90 : 120;
+    const st = storyFor(ctx.daily && S.method === 2 ? Math.max(1, ctx.n - 1) : ctx.n), sec = ctx.phase === 1 ? 60 : ctx.phase === 2 ? 90 : 120;
     body.innerHTML = `<p class="eyebrow">Retell · ${esc(st.t)}</p>
-        <p class="muted small">1. Listen to today's episode again (no text). 2. Close everything. 3. Tell it to a friend in your own words for ${fmtTime(sec)}.</p>
+        <p class="muted small">1. Listen to ${ctx.daily && S.method === 2 ? "yesterday's" : "today's"} episode again (no text). 2. Close everything. 3. Tell it to a friend in your own words for ${fmtTime(sec)}.</p>
         <div data-a></div><div class="row center"><button class="btn primary" data-close>${ic('ph-eye-slash')} I'm ready: close everything</button></div><div data-box></div>`;
     $('[data-a]', body).appendChild(audioBar(st.x));
     $('[data-close]', body).addEventListener('click', e => {
@@ -996,16 +1023,25 @@ RUNNERS.retell = (body, ctx) => {
 
 // ----- Role-play with the AI partner -----
 RUNNERS.roleplay = (body, ctx) => {
-    if (!AI.hasKey()) { body.innerHTML = keyNeededHTML(); bindKeyForm(body, () => RUNNERS.roleplay(body, ctx)); return; }
-    const avail = D.roleplays.filter(x => x.p <= ctx.phase);
-    const sc = ctx.opts.scenario || pickN(avail, 1, ctx.n * 11)[0];
+    if (!AI.hasKey()) {
+        body.innerHTML = `${keyNeededHTML()}<div class="row"><button class="btn" data-noai>${ic('ph-microphone')} Without AI: answer five questions</button></div>`;
+        bindKeyForm(body, () => RUNNERS.roleplay(body, ctx));
+        $('[data-noai]', body).addEventListener('click', () => runInterview(body, ctx));
+        return;
+    }
+    const avail = D.roleplays.filter(x => x.p <= ctx.phase), m2 = ctx.daily && S.method === 2, live = m2 && ctx.task.id === 'a3';
+    // Method: the morning conversation is about your talk; the evening situation stays the same two evenings in a row
+    const sc = ctx.opts.scenario || (live ? liveScenario(ctx.n) : m2 ? avail[blockOf(ctx.n) % avail.length] : pickN(avail, 1, ctx.n * 11)[0]);
+    const notes = m2 && !live && stepOf(ctx.n) === 1 ? S.notebook.filter(x => x.src === sc.t).slice(0, 3) : [];
     const turns = ctx.phase === 1 ? 5 : ctx.phase === 2 ? 8 : 12;
     const hist = [{ role: 'model', text: sc.open }];
     let userTurns = 0, busy = false, voiceOn = true;
     body.innerHTML = `<div class="rp-head"><div><p class="eyebrow">${esc(sc.t)}</p><p class="small"><b>Your goal:</b> ${esc(sc.goal)}</p></div><button class="icon-btn" data-voice title="AI voice on/off">${ic('ph-speaker-high')}</button></div>
+        ${notes.length ? `<p class="small muted">Same situation as yesterday. Use: ${notes.map(x => `<b>${esc(x.en)}</b>`).join(' · ')}</p>` : ''}
         <div class="chat" data-chat></div>
+        ${Mic.ok ? `<div class="row center"><button class="btn primary mic" data-mic>${ic('ph-microphone')} <span>Answer out loud</span></button></div>` : ''}
         <div class="rescue">${["Sorry, could you say that again?", "What I mean is ", "I don't know the word, but it's like ", "Let me think… "].map(s => `<button class="chip-btn" data-rs="${esc(s)}">${esc(s.trim())}</button>`).join('')}</div>
-        <div class="chat-input">${Mic.ok ? `<button class="icon-btn mic-btn" data-mic title="Speak">${ic('ph-microphone')}</button>` : ''}<input class="input" data-in placeholder="Answer in English…" autocomplete="off"><button class="btn primary" data-send>${ic('ph-paper-plane-right')}</button></div>
+        <div class="chat-input"><input class="input" data-in placeholder="Or type your answer…" autocomplete="off"><button class="btn" data-send aria-label="Send">${ic('ph-paper-plane-right')}</button></div>
         <div class="row between"><span class="muted small" data-count>0 / ${turns} answers</span><button class="btn small" data-end disabled>Finish & get feedback</button></div>`;
     const chat = $('[data-chat]', body), inp = $('[data-in]', body), send = $('[data-send]', body), endBtn = $('[data-end]', body);
     const add = (who, text, fix) => {
@@ -1039,6 +1075,11 @@ RUNNERS.roleplay = (body, ctx) => {
             $('[data-count]', body).textContent = `${userTurns} / ${turns} answers`;
             add('sys', `Connection problem: ${e.message}. Send your answer again.`);
             inp.value = text;
+            if (!$('[data-noai]', body)) {
+                const d = document.createElement('div'); d.className = 'row center';
+                d.innerHTML = `<button class="btn" data-noai>${ic('ph-microphone')} Continue without AI: five questions</button>`;
+                $('.rescue', body).before(d); $('button', d).addEventListener('click', () => runInterview(body, ctx));
+            }
         }
         busy = false; send.disabled = false;
         if (userTurns >= turns) { endBtn.disabled = false; endBtn.classList.add('primary'); }
@@ -1048,18 +1089,20 @@ RUNNERS.roleplay = (body, ctx) => {
     const mic = $('[data-mic]', body);
     if (mic) mic.addEventListener('click', () => {
         if (mic.classList.contains('rec')) return;
-        TTS.stop(); mic.classList.add('rec');
+        TTS.stop(); mic.classList.add('rec'); $('span', mic).textContent = 'Listening…';
         const c = Mic.listen({ onText: t => { inp.value = t; }, onEnd: r => {
-            mic.classList.remove('rec');
-            if (r.error && /not-allowed|audio-capture/.test(r.error)) return toast('Microphone blocked. Allow it in the browser settings.', 'bad');
-            if (r.text) { inp.value = r.text; doSend(); }
+            if (!mic.isConnected) return;
+            mic.classList.remove('rec'); $('span', mic).textContent = 'Answer out loud';
+            if (micBlocked(r)) return;
+            if (r.text) { addDev('said', 1); inp.value = r.text; doSend(); }
         } });
         ctx.cleanup(() => c.stop());
     });
     endBtn.addEventListener('click', async () => {
         endBtn.disabled = true;
-        $('.chat-input', body).remove(); $('.rescue', body).remove();
-        const box = document.createElement('div'); box.className = 'ai-box'; box.innerHTML = `<div class="ai-load">${ic('ph-sparkle')} Talk · Notice · Improve: preparing your feedback…</div>`;
+        $('.chat-input', body).remove(); $('.rescue', body).remove(); if (mic) mic.closest('.row').remove();
+        S.metrics.convo = S.metrics.convo.concat({ d: today(), turns: userTurns, kind: sc.id }).slice(-120); checkMiles();
+        const box = document.createElement('div'); box.className = 'ai-box'; box.innerHTML = `<div class="ai-load">${ic('ph-chat-text')} Talk · Notice · Improve: preparing your feedback…</div>`;
         body.appendChild(box);
         const transcript = hist.map(m => (m.role === 'model' ? 'PARTNER: ' : 'LEARNER: ') + m.text).join('\n');
         let rpScore;
@@ -1068,7 +1111,7 @@ RUNNERS.roleplay = (body, ctx) => {
             const j = await Brain.run('rpSummary', { sc, transcript, learnerText });
             if (j.scores) rpScore = avg(Object.values(j.scores).map(Number).filter(x => x >= 0)) / 10;
             logMistakes(j.mistakes, 'roleplay-summary');
-            box.innerHTML = `<div class="ai-head">${ic('ph-sparkle')} Talk · Notice · Improve</div>
+            box.innerHTML = `<div class="ai-head">${ic('ph-chat-text')} Talk · Notice · Improve</div>
                 <p class="small">${j.goal_reached ? `${ic('ph-seal-check')} <b>Goal reached.</b>` : `${ic('ph-target')} <b>Goal not reached yet.</b>`} ${esc(sc.goal)}</p>
                 ${scoresHTML(j.scores)}
                 ${(j.wins || []).map(w => `<p class="good">${ic('ph-thumbs-up')} ${esc(w)}</p>`).join('')}
@@ -1083,11 +1126,11 @@ RUNNERS.roleplay = (body, ctx) => {
     });
 };
 
-// ----- Voice benchmark (days 1, 30, 60, 90) -----
+// ----- Voice benchmark (day 1, then every 15 days) -----
 RUNNERS.bench = (body, ctx) => {
     const key = ctx.daily ? 'd' + ctx.n : 'free-' + today();
     body.innerHTML = `<p class="eyebrow">Voice benchmark · saved on this device</p><div class="situation">${esc(D.benchmarkPrompt)}</div>
-        <p class="muted small">Same question on day 1, 30, 60 and 90. Later you will listen to day 1 and hear the difference.</p>
+        <p class="muted small">Same question on day 1, 15, 30, 45, 60, 75 and 90. Later you will listen to day 1 and hear the difference.</p>
         <div class="round"><div class="big-timer">1:00</div><div class="live" data-live></div><div class="row center"><button class="btn primary mic" data-go>${ic('ph-record')} Record</button></div></div><div data-res></div>`;
     const go = $('[data-go]', body), timerEl = $('.big-timer', body), live = $('[data-live]', body);
     let rec = null, chunks = [], stream = null, ctrl = null, iv = null, left = 60, text = '', t0 = 0, pauses = 0;
@@ -1109,6 +1152,7 @@ RUNNERS.bench = (body, ctx) => {
             if (Mic.ok && !isAndroid && m.words >= 15) { S.metrics.speak.push(Object.assign({ d: today(), kind: 'bench' }, m)); S.metrics.speak = S.metrics.speak.slice(-80); }
             const url = URL.createObjectURL(blob);
             $('[data-res]', body).innerHTML = `<audio controls src="${url}"></audio>${Mic.ok && !isAndroid && text ? metricsHTML(m) : ''}`;
+            if (!Mic.ok || isAndroid) addDev('voice', sec);
             go.remove();
             ctx.finish({ title: 'Voice saved', html: '<p>Compare your recordings in Progress → Voice benchmarks.</p>' });
         };
@@ -1126,33 +1170,24 @@ RUNNERS.bench = (body, ctx) => {
 function renderPractice() {
     const el = $('#view-practice');
     const n = Math.max(1, dayNum() || 1), ph = phaseOf(n);
-    const tiles = [
-        ['cards', 'Review due cards', 'Spaced repetition'], ['listen', 'Replay an episode', 'Any episode so far'], ['reflex', 'Reflex drill', '5 new situations'],
-        ['write', 'Write & get corrected', "Today's prompt"], ['shadow', 'Shadowing', 'Copy the music'], ['speak432', '4 / 3 / 2', 'Random topic'],
-        ['teach', 'Teach it', 'Explain simply'], ['retell', 'Retell', "Today's episode"], ['checkpoint', 'Dictation test', 'Measure your ear'], ['bench', 'Record your voice', '1-minute benchmark'],
-        ['fixit', 'Fix my mistakes', 'Your own errors'], ['mission', 'Real-world mission', ph >= 3 ? 'Use English outside' : 'Preview · month 3']
+    const groups = [
+        ['Speak', [['quick', 'Talk for 1 minute', 'Any words, no preparation'], ['build', 'Sentence machine', 'Pattern of the day, new sentences'], ['speak432', 'A talk, three rounds', 'Random topic, less time each round'], ['voicecheck', 'Voice check', 'An older talk, unprepared'], ['shadow', 'Shadowing', "Repeat today's episode"], ['retell', 'Retell', "Today's episode, from memory"], ['teach', 'Teach it', 'Explain one idea simply'], ['bench', 'Record your voice', 'One minute, kept on this device']]],
+        ['Listen, read, write', [['cards', 'Review due cards', 'Phrases you are about to forget'], ['radio', 'Episode radio', 'All your episodes, one after the other'], ['reflex', 'Reflex', 'Five new situations'], ['write', 'Write & get corrected', "Today's prompt"], ['checkpoint', 'Dictation', 'Measure your ear'], ['fixit', 'Fix my mistakes', 'Your own errors'], ['mission', 'Real-world mission', ph >= 3 ? 'Use English outside' : 'Preview of month 3']]]
     ];
     const maxEp = S.startDate ? Math.min(30, n) : 1;
     el.innerHTML = `<div class="page-head"><h2>Practice</h2><p class="muted">Extra rounds anytime. They add minutes and improve your level estimate, but your daily tasks are on the Today page.</p></div>
     ${drillCardHTML()}
-    <div class="tiles">${tiles.map(([type, t, s]) => `<button class="tile" data-type="${type}">${ic(TASKS[type].icon)}<b>${esc(t)}</b><small>${esc(s)}</small></button>`).join('')}</div>
+    ${groups.map(([g, tiles]) => `<h3 class="group">${esc(g)}</h3><div class="tiles">${tiles.map(([type, t, s]) => `<button class="tile" data-type="${type}">${ic(TASKS[type].icon)}<b>${esc(t)}</b><small>${esc(s)}</small></button>`).join('')}</div>`).join('')}
     <section class="card mt"><div class="card-head"><h3>${ic('ph-books')} Episodes</h3><span class="muted small">${maxEp} unlocked</span></div>
         <div class="eps">${D.themes.slice(0, maxEp).map((t, i) => `<button class="ep" data-ep="${i + 1}"><span>${i + 1}</span>${esc(t.s.t)}</button>`).join('')}</div></section>
     <section class="card mt"><div class="card-head"><h3>${ic('ph-globe-hemisphere-west')} Real-world listening</h3><span class="tag">bonus</span></div>
-        <p class="muted small">Real English from real people. 10–15 minutes, then write one line about it to log your minutes.</p>
-        <div class="links">${D.resources[ph].map(([t, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${ic('ph-arrow-square-out')} ${esc(t)}</a>`).join('')}</div>
-        <div class="log-row"><input class="input" data-min type="number" min="5" max="120" placeholder="Minutes"><input class="input" data-sum placeholder="In one sentence (in English): what was it about?"><button class="btn primary" data-log>Log</button></div>
+        <p class="muted small">Real English from real people, while you do something else. Then write one line about it to log your minutes.</p>
+        ${listenLogHTML()}
     </section>`;
     bindDrillCard(el);
-    $$('[data-type]', el).forEach(b => b.addEventListener('click', () => { const type = b.dataset.type; openTask(Object.assign({ id: 'free-' + type, type }, TASKS[type]), { daily: false }); }));
+    $$('[data-type]', el).forEach(b => b.addEventListener('click', () => { const type = b.dataset.type; openTask(Object.assign({ id: 'free-' + type, type }, TASKS[type], { title: $('b', b).textContent }), { daily: false }); }));
     $$('[data-ep]', el).forEach(b => b.addEventListener('click', () => openTask(Object.assign({ id: 'free-listen', type: 'listen' }, TASKS.listen, { title: 'Episode ' + b.dataset.ep }), { daily: false, episodeDay: +b.dataset.ep })));
-    $('[data-log]', el).addEventListener('click', () => {
-        const m = parseInt($('[data-min]', el).value, 10), s = $('[data-sum]', el).value.trim();
-        if (!(m >= 5) || countWords(s) < 5) return toast('Minutes (5+) and one sentence of at least 5 words, in English.', 'bad');
-        addMinutes(Math.min(m, 120), false); S.xp += Math.min(40, m * 2);
-        S.notebook.unshift({ id: 'n' + Date.now().toString(36), en: s, note: `Listening log · ${m} min`, date: today(), src: 'listening' });
-        save(); toast(`${ic('ph-check')} ${m} minutes logged`, 'good');
-    });
+    bindListenLog(el);
 }
 
 // ================= CARDS & NOTEBOOK =================
@@ -1228,6 +1263,7 @@ function renderProgress() {
     </div>
     ${S.startDate ? `<section class="card mt"><div class="card-head"><h3>${ic('ph-calendar')} 90 days</h3><span class="muted small">Day ${Math.min(n, 90)} · ${Object.keys(S.days).filter(isComplete).length} complete</span></div><div class="heat">${cells}</div>
         <div class="legend"><span><i class="hm ok"></i> complete</span><span><i class="hm miss"></i> missed</span><span><i class="hm now"></i> today</span></div></section>` : ''}
+    ${S.method === 2 ? milesHTML() + talksHTML() : ''}
     <div class="grid-2 mt">
         <section class="card"><div class="card-head"><h3>${ic('ph-microphone')} Speaking speed</h3><span class="muted small">words/min, first rounds</span></div>${spark(sp.map(m => m.wpm), Math.max(140, ...sp.map(m => m.wpm)))}
             <p class="muted small">Last: <b>${sp.length ? sp[sp.length - 1].wpm : '—'}</b> words/min · ${sp.length ? sp[sp.length - 1].pauses : '—'} long pauses. B1 speakers often reach 90–110.</p></section>
@@ -1239,8 +1275,8 @@ function renderProgress() {
         <div class="dossier">${esc(dossier())}</div>
         ${Brain.log.length ? `<div class="qlog">${Brain.log.slice(0, 8).map(l => `<span>${esc(l.at)} · ${esc(l.task)} · ${l.issues ? `${l.issues} problem${l.issues > 1 ? 's' : ''} left` : 'passed the check'}${l.repaired ? ' (after repair)' : ''}</span>`).join('')}</div>` : ''}
     </details></section>
-    <section class="card mt"><div class="card-head"><h3>${ic('ph-record')} Voice benchmarks</h3><span class="muted small">day 1 · 30 · 60 · 90</span></div>
-        ${benches.length ? `<div class="benches">${benches.map(([k, b]) => `<div class="bench"><div><b>${b.day ? 'Day ' + b.day : 'Free'}</b><small>${esc(b.date)}${b.wpm ? ` · ${b.wpm} words/min` : ''}</small></div><button class="btn small" data-play="${esc(k)}">${ic('ph-play')} Play</button></div>`).join('')}</div>` : '<p class="muted small">Your first recording happens on day 1, in the evening session.</p>'}
+    <section class="card mt"><div class="card-head"><h3>${ic('ph-record')} Voice benchmarks</h3><span class="muted small">every 15 days</span></div>
+        ${benches.length ? `<div class="benches">${benches.map(([k, b]) => `<div class="bench"><div><b>${b.day ? 'Day ' + b.day : 'Free'}</b><small>${esc(b.date)}${b.wpm ? ` · ${b.wpm} words/min` : ''}</small></div><button class="btn small" data-play="${esc(k)}">${ic('ph-play')} Play</button></div>`).join('')}</div>` : '<p class="muted small">Your first recording happens on day 1, in the morning session.</p>'}
         <audio data-player controls hidden></audio>
     </section>`;
     $$('[data-play]', el).forEach(b => b.addEventListener('click', async () => {
@@ -1252,7 +1288,7 @@ function renderProgress() {
 
 // ================= COACH =================
 function keyNeededHTML() {
-    return `<section class="card key-card">${ic('ph-sparkle')}<h3>Connect your AI partner (free)</h3>
+    return `<section class="card key-card">${ic('ph-chat-text')}<h3>Connect your AI partner (free)</h3>
         <ol class="small"><li>Open <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio → API keys</a> and sign in with Google.</li><li>Click <b>Create API key</b> and copy it.</li><li>Paste it here. If you are signed in, it is saved in your private account so your phone and PC both get it.</li></ol>
         <div class="log-row"><input class="input" data-key type="password" placeholder="Paste your Gemini API key" autocomplete="off"><button class="btn primary" data-savekey>Connect</button></div><p class="small" data-keymsg></p></section>`;
 }
@@ -1280,7 +1316,7 @@ function renderCoach() {
     const trIn = $('[data-tr]', el), trGo = $('[data-trgo]', el), trRes = $('[data-trres]', el);
     const doTr = async () => {
         const text = trIn.value.trim(); if (!text) return;
-        trGo.disabled = true; trRes.innerHTML = `<div class="ai-load">${ic('ph-sparkle')} Translating…</div>`;
+        trGo.disabled = true; trRes.innerHTML = `<div class="ai-load">${ic('ph-chat-text')} Translating…</div>`;
         try {
             const j = await Brain.run('translate', { text });
             trRes.innerHTML = `<div class="ai-box"><div class="ai-head">${ic('ph-translate')} ${j.from === 'fr' ? 'French → English' : 'English → French'}</div>
@@ -1318,7 +1354,7 @@ async function openSettings() {
         ${sub ? `<p class="small ok">${ic('ph-check-circle')} On for this device.</p><button class="btn small" data-poff>Turn off on this device</button>` : `<button class="btn primary" data-pon>${ic('ph-bell')} Turn on for this device</button>`}
         <p class="muted small">iPhone: add the app to your home screen first.</p>
     </section>
-    <section class="set"><h3>${ic('ph-sparkle')} AI partner (Gemini)</h3>
+    <section class="set"><h3>${ic('ph-chat-text')} AI partner (Gemini)</h3>
         ${AI.hasKey() ? `<p class="small ok">${ic('ph-check-circle')} Connected${AI.models()[0] ? ` · ${esc(AI.models()[0])}` : ''}.</p><p class="muted small">${u ? 'Saved in your private account: your other devices get it automatically when you sign in.' : 'Saved on this device. Sign in with Google to get it on your other devices automatically.'}</p><button class="btn small" data-rmkey>Remove key</button>` : keyNeededHTML()}
     </section>
     <section class="set"><h3>${ic('ph-speaker-high')} Voice</h3>
@@ -1334,6 +1370,7 @@ async function openSettings() {
     ${Install.standalone() ? '' : `<section class="set"><h3>${ic('ph-download-simple')} Install the app</h3><p class="muted small">Put Fluent 90 on your home screen: full screen, faster, and needed for reminders on iPhone.</p><button class="btn primary" data-install>${ic('ph-download-simple')} Install Fluent 90</button></section>`}
     <section class="set"><h3>${ic('ph-flag')} Program</h3>
         <p class="small">${S.startDate ? `Started on ${esc(niceDate(S.startDate))} · day ${dayNum()}` : 'Not started yet.'}</p>
+        <button class="btn small" data-copy>${ic('ph-download-simple')} Save a copy of my progress</button>
         <button class="btn small danger" data-reset>Reset everything</button>
     </section>`;
     sheet.hidden = false;
@@ -1352,10 +1389,11 @@ async function openSettings() {
     const gv = $('[data-gvoice]', body); if (gv) gv.addEventListener('change', () => { S.settings.gvoice = gv.value; save({ silent: true }); if (gv.value) { toast('Loading the voice…'); TTS.speak("Hi! I'm your English partner. Do you like my voice?", { whole: true }); } });
     const vs = $('[data-voice]', body); if (vs) vs.addEventListener('change', () => { TTS.choose(vs.value); TTS.speak("Hi! This is my voice. Do you like it?", { whole: true }); });
     on('[data-test]', () => TTS.speak("Hi! I'm your English partner. Let's practise together today.", { whole: true }));
+    on('[data-copy]', downloadCopy);
     on('[data-reset]', () => {
         const t = prompt('This deletes your whole progress on all devices. Type RESET to confirm.');
         if (t !== 'RESET') return;
-        const settings = S.settings; S = freshState(); S.settings = settings; save(); close(); show('today');
+        eraseAll(); close(); show('today');
     });
     bindKeyForm(body, () => openSettings());
     $$('[data-seg]', body).forEach(seg => $$('button', seg).forEach(b => b.addEventListener('click', () => {
@@ -1372,7 +1410,20 @@ document.addEventListener('click', e => {
 });
 
 // ================= BOOT =================
+// Page position: a thin thumb while scrolling, nothing the rest of the time
+function overlayScroll() {
+    const bar = document.createElement('div'); bar.className = 'ovl-bar'; document.body.appendChild(bar);
+    let off = null;
+    document.addEventListener('scroll', e => {
+        const root = e.target === document, t = root ? document.documentElement : e.target;
+        if (!t.getBoundingClientRect || t.scrollHeight - t.clientHeight < 40) return;
+        const r = root ? { top: 0, right: innerWidth } : t.getBoundingClientRect(), h = t.clientHeight, size = Math.max(32, h * h / t.scrollHeight);
+        bar.style.cssText = `height:${size}px;left:${r.right - 7}px;top:${r.top + (h - size) * t.scrollTop / (t.scrollHeight - h)}px`;
+        bar.classList.add('on'); clearTimeout(off); off = setTimeout(() => bar.classList.remove('on'), 900);
+    }, { capture: true, passive: true });
+}
 function boot() {
+    overlayScroll();
     $('#settingsBtn').addEventListener('click', openSettings);
     $('#installBtn').addEventListener('click', () => Install.run());
     $('#syncBtn').addEventListener('click', openSettings);

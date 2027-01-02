@@ -90,6 +90,9 @@ function dossier() {
     const focus = S.coach && S.coach.focus;
     const lines = [
         'LEARNER DOSSIER (facts from the app database. Never invent other facts about the learner.)',
+        S.goal && S.goal.text ? `- THEIR GOAL, in their own words (may be in French): "I want to speak English so that ${clip(S.goal.text, 200)}". Link your examples to it.` : '',
+        n >= 1 && S.method === 2 ? `- This week's talk (same topic 3 mornings in a row): "${talkOf(n).t}" · sound of the week: ${soundOf(n).t}.` : '',
+        n >= 1 && S.method === 2 ? `- Out loud: ${Math.round(totalDev('voice') / 60)} minutes of real voice since day 1, ${Math.round([0, 1, 2, 3, 4, 5, 6].reduce((a, i) => a + voiceSec(addDays(today(), -i)), 0) / 60)} in the last 7 days · ${Math.round(totalDev('said'))} sentences said.` : '',
         '- Who: a French speaker from Cameroon. Goals: talk with business clients, travel or live abroad, make friends and create content in English. Interests: tech, AI, apps, business, money.',
         '- Fears that made them quit before: boredom, no visible progress, fear of being laughed at. So: make progress visible, never mock, keep it energetic.',
         `- Program: ${n >= 1 ? `day ${n} of 90, phase ${ph} (${PHASES[ph].name})` : 'not started yet'} · streak ${streak()} days · ${Math.round(c.hours * 10) / 10} hours practised.`,
@@ -123,7 +126,10 @@ NON-NEGOTIABLE RULES
 
 // ---------- AI tasks ----------
 const KIND_DESC = {
-    speak432: 'talking about one topic three times with less time each round (4, 3, then 2 minutes): the goal is speed and flow',
+    talk: 'first take of a short talk. The learner gives the SAME talk again in a few minutes with your corrections, so choose fixes they can use at once',
+    speak432: 'the same talk as yesterday, three rounds with less time each round: the goal is speed and flow',
+    voicecheck: 'weekly check: a talk they practised last week, given again without preparation',
+    interview: 'answering five short questions about one topic',
     teach: 'explaining a topic simply, like to a 12-year-old',
     retell: 'retelling a story from memory, without notes',
     shadow: 'repeating sentences right after a native voice',
@@ -148,6 +154,23 @@ Judge in this order: 1) flow (did they keep talking, link ideas with "so, becaus
             }, kind === 'retell' ? { missed: Sch.s('the most important point of the story they forgot, or empty') } : {}))
                 , check: j => checkFixes(j.fixes, text).concat(checkWin(j.win, text), countWords(j.better) > 70 ? ['"better" is too long: max 50 words.'] : []),
             clean: j => { j.fixes = validFixes(j.fixes, text); return j; }
+        };
+    },
+    // Five fast answers: does each one really work in its situation?
+    reflexCheck({ items }) {
+        return {
+            temp: 0.3, think: 'low',
+            task: `REFLEX CHECK. The learner answered ${items.length} situations as fast as possible. Judge each answer as the other person in the scene: would it work?
+- fit: 2 = it works, a native would simply go on; 1 = understandable but odd, rude or incomplete; 0 = does not answer the situation, or is not understandable. Short answers and small grammar slips can still be 2. Random words are 0.
+- better: a natural version of THEIR idea, max 15 words.
+- fix: the one real language mistake (rule 6), or null.`,
+            user: items.map((x, i) => `${i + 1}. SITUATION: ${clip(x.sit, 200)}\n   ANSWER: "${clip(x.said, 300)}"`).join('\n'),
+            schema: Sch.o({
+                analysis: ANALYSIS,
+                results: Sch.a(Sch.o({ fit: Sch.i('0, 1 or 2', 0, 2), better: Sch.s('natural version, max 15 words'), fix: Object.assign({}, FIX, { nullable: true }) }, { optional: ['fix'] }), `exactly ${items.length}, same order`, items.length, items.length)
+            }),
+            check: j => (j.results || []).length !== items.length ? [`results must have exactly ${items.length} items, in the same order.`] : [],
+            clean: j => { j.results = (j.results || []).map((x, i) => Object.assign(x, { fit: Math.max(0, Math.min(2, parseInt(x.fit, 10) || 0)), fix: validFixes([x.fix], (items[i] || {}).said || '')[0] || null })); return j; }
         };
     },
     // Correction of a written text
@@ -309,14 +332,14 @@ Partner rules:
     },
     // Weekly diagnosis: sets the coach focus for the next 7 days
     weekly() {
-        const last7 = []; for (let i = 7; i >= 1; i--) { const d = addDays(today(), -i), n = dayNum(d); if (n >= 1) last7.push(`${d}: ${isComplete(d) ? 'complete' : 'MISSED'}, ${Math.round((S.days[d] || {}).minutes || 0)} min`); }
+        const last7 = []; for (let i = 7; i >= 1; i--) { const d = addDays(today(), -i), n = dayNum(d); if (n >= 1) last7.push(`${d}: ${isComplete(d) ? 'complete' : 'MISSED'}, ${Math.round((S.days[d] || {}).minutes || 0)} min${S.method === 2 ? `, ${Math.round(voiceSec(d) / 60 * 10) / 10} min of voice, ${Math.round(sumDev(d, 'listen'))} min of extra listening` : ''}`); }
         const mist = S.mistakes.slice(-25).map(m => `[${m.type}] "${clip(m.wrong, 70)}" → "${clip(m.right, 70)}"`);
         return {
             temp: 0.4, think: 'high',
             task: `WEEKLY DIAGNOSIS. You are the learner's personal coach. Study all the data and decide the plan for the next 7 days.
 - diagnosis: 2 or 3 sentences, honest, with numbers from the data.
 - focus: the ONE mistake type that will give the biggest gain this week (most frequent and most harmful for talking with clients).
-- priorities: exactly 3. Priority 1 targets the weakest skill. Each has evidence (a number or a quote from the data) and a daily action of max 10 minutes that fits in the app (cards, episode, reflex, write, shadowing, 4/3/2, role-play).
+- priorities: exactly 3. Priority 1 targets the weakest skill. Each has evidence (a number or a quote from the data) and a daily action of max 10 minutes that fits in the app (sentence machine out loud, shadowing, retell, the 3-morning talk, episode, cards, role-play, reflex, write, extra listening). When voice minutes are low, one priority must be about speaking more.
 - drill: 5 short sentences about tech, business or travel that contain the focus mistake THE WAY THIS LEARNER MAKES IT, with the corrected version.
 - phrases: 3 phrases that would make the learner sound more natural, based on their goals.`,
             user: `LAST 7 DAYS:\n${last7.join('\n') || 'no data'}\nLAST MISTAKES:\n${mist.join('\n') || 'none logged yet'}`,
@@ -365,6 +388,7 @@ RULES FOR THE EXERCISES
                 analysis: Sch.s('HIDDEN, max 120 words: restated request, root cause, progression'),
                 title: Sch.s('short name of the skill, max 6 words, English'),
                 topic: Sch.s('precise skill in one line'),
+                mistake_type: Sch.e(ERR_TYPES, 'the mistake category this drill fixes'),
                 lesson: Sch.s('3-5 short lines, simple English, with 2 examples'),
                 lesson_fr: Sch.s('2 short lines in French'),
                 table: Sch.a(Sch.o({ form: Sch.s('e.g. Question'), example: Sch.s('example') }), '0 to 8 rows (conjugation only)', 0, 8),

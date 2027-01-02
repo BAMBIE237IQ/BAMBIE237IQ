@@ -23,9 +23,25 @@ function slotFor(hour) {
 const get = async (path, q = '') => (await fetch(`${DB}${path}.json${AUTH}${q ? (AUTH ? '&' : '?') + q : ''}`)).json();
 const put = (path, val) => fetch(`${DB}${path}.json${AUTH}`, { method: 'PUT', body: JSON.stringify(val) });
 
-function message(slot, st, startDate) {
-  if (!startDate) return slot === 'morning' ? { title: 'Fluent 90', body: 'Your 90 days are waiting. Take the 4-minute test and press Start.' } : null;
+// Method 2 (speaking first): voice in the morning at home, silence at midday, 3 minutes of voice for the streak
+function message2(slot, s) {
+  const streak = s.streak || 0, left = s.left != null ? s.left : 7;
+  if (s.complete && s.safe) return null;
+  const voice = Math.max(0, 180 - (s.voice || 0)), v = `${Math.floor(voice / 60)}:${String(voice % 60).padStart(2, '0')}`;
+  if (slot === 'morning' && !s.morning) return { title: `${s.n ? `Day ${s.n} · ` : ''}Morning, out loud (18 min)`, body: `Sentences, yesterday's episode, then your talk, before you leave home. ${streak ? `Streak: ${streak} day${streak > 1 ? 's' : ''}.` : 'Start your streak today.'}` };
+  if (slot === 'midday' && !s.midday) return { title: 'Midday session (10 min)', body: 'Headphones on: a new episode and your phrase cards. Silent, you can do it anywhere.' };
+  if (slot === 'evening') {
+    if (s.safe) return { title: `Streak safe · ${left} task${left > 1 ? 's' : ''} left`, body: 'A short conversation and five fast answers complete the day (+50 XP). Typing is fine.' };
+    const miss = [!s.morning && 'the morning session', !s.midday && 'the midday session', voice > 0 && `${v} of voice`].filter(Boolean).join(' + ');
+    return { title: 'Your streak ends at midnight', body: `Still missing: ${miss}. ${streak ? `${streak} day${streak > 1 ? 's' : ''} to protect.` : ''}`.trim() };
+  }
+  return null;
+}
+function message(slot, st, meta) {
+  const startDate = meta && meta.startDate;
+  if (!startDate) return slot === 'morning' ? { title: 'Fluent 90', body: 'Your 90 days are waiting. Take the 4-minute test, write your goal and press Start.' } : null;
   const s = st || {};
+  if (meta.method === 2) return message2(slot, s);
   const streak = s.streak || 0;
   if (s.complete) return null;
   if (slot === 'morning' && !s.morning) return { title: `Day ${s.n || ''} · Morning (10 min)`, body: `Phrase cards + today's episode, with headphones. ${streak ? `Streak: ${streak} 🔥` : 'Start your streak today.'}` };
@@ -54,7 +70,7 @@ export default async function handler(req, res) {
       const tag = `${date}-${slot}`;
       if (last === tag) { out.push(`${uid.slice(0, 5)}: already sent`); continue; }
       if (!push) continue;
-      const msg = message(slot, status, meta && meta.startDate);
+      const msg = message(slot, status, meta);
       await put(`fluent90/${uid}/lastPush`, tag);
       if (!msg) { out.push(`${uid.slice(0, 5)}: nothing to remind`); continue; }
       const payload = JSON.stringify(Object.assign(msg, { tag: 'fluent90-' + slot, url: '/fluent/#today' }));
