@@ -74,7 +74,7 @@ function buildRows(forms) {
 // Right = (almost) the whole sentence, with the words that carry the structure
 function buildCheck(form, said) {
     const w = words(said);
-    return matchScore(form.text, said).pct >= 75 && form.keys.every(k => w.includes(k) || (k === 'has' && w.includes('is')));
+    return matchScore(form.text, said).pct >= 75 && form.keys.every(k => w.includes(k) || (k === 'has' && w.includes('is')) || (k === 'had' && !w.includes('have') && w.filter(x => x === 'would').length > 1));      // 's = is or has, 'd = had or would
 }
 
 const METHOD_RUNNERS = {};
@@ -374,8 +374,14 @@ METHOD_RUNNERS.radio = (body, ctx) => {
     };
     const play = () => {
         if (!on) t0 = Date.now(); on = true; draw();
-        const th = D.themes[list[k] - 1], sents = sentences(th.s.x);
-        TTS.speak(th.s.x, { device: true, rate: S.settings.playRate || 1, onsentence: i => { const tr = $('[data-tr]', body); if (tr) tr.textContent = sents[i] || ''; }, onend: () => { if (closed || !on) return; tick(); k = (k + 1) % list.length; play(); } });
+        const th = D.themes[list[k] - 1], sents = sentences(th.s.x), from = Date.now();
+        TTS.speak(th.s.x, { device: true, rate: S.settings.playRate || 1, onsentence: i => { const tr = $('[data-tr]', body); if (tr) tr.textContent = sents[i] || ''; }, onend: () => {
+            if (closed || !on) return;
+            tick();
+            // An episode takes more than a minute: if it ends at once, this device has no working voice
+            if (Date.now() - from < 5000) { on = false; draw(); return toast('The voice of this device does not play. Choose another one in Settings.', 'bad'); }
+            k = (k + 1) % list.length; play();
+        } });
         if (navigator.wakeLock && !lock) navigator.wakeLock.request('screen').then(l => { lock = l; l.addEventListener('release', () => { lock = null; }); }).catch(() => {});
     };
     ctx.cleanup(() => { closed = true; tick(); on = false; if (lock) lock.release().catch(() => {}); const m = Math.round(sec / 60); if (m >= 1) { addDev('listen', m); save({ silent: true }); } });
@@ -432,7 +438,8 @@ function bindSwitchCard(el) {
     $('[data-copy]', el).addEventListener('click', downloadCopy);
     e.addEventListener('click', () => {
         if (!confirm('Erase all your progress on all your devices and start the new method? This cannot be undone.')) return;
-        eraseAll(); show('today');
+        if (S.method === 1) eraseAll(1);
+        show('today');
     });
 }
 

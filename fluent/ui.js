@@ -992,7 +992,7 @@ RUNNERS.teach = (body, ctx) => {
     const box = $('[data-box]', body);
     const sr = speakingRound(box, { seconds: sec, onDone: res => {
         const m = speechMetrics(res.text, res.sec || sec, res.pauses);
-        if (m.words >= 15) { S.metrics.speak.push(Object.assign({ d: today(), kind: 'teach' }, m)); S.metrics.speak = S.metrics.speak.slice(-80); }
+        if (m.words >= 15) { S.metrics.speak.push(Object.assign({ d: today(), kind: 'teach' }, m)); S.metrics.speak = S.metrics.speak.slice(-120); checkMiles(); }
         box.innerHTML = Mic.ok ? metricsHTML(m) : '';
         aiFeedbackBlock(box, { kind: 'teach', text: res.text, extra: `Topic: ${topic}` });
         ctx.finish({ title: 'Lesson given' });
@@ -1012,7 +1012,7 @@ RUNNERS.retell = (body, ctx) => {
         const box = $('[data-box]', body);
         const sr = speakingRound(box, { seconds: sec, label: 'Start retelling', onDone: res => {
             const m = speechMetrics(res.text, res.sec || sec, res.pauses);
-            if (m.words >= 15) { S.metrics.speak.push(Object.assign({ d: today(), kind: 'retell' }, m)); S.metrics.speak = S.metrics.speak.slice(-80); }
+            if (m.words >= 15) { S.metrics.speak.push(Object.assign({ d: today(), kind: 'retell' }, m)); S.metrics.speak = S.metrics.speak.slice(-120); checkMiles(); }
             box.innerHTML = Mic.ok ? metricsHTML(m) : '';
             aiFeedbackBlock(box, { kind: 'retell', text: res.text, extra: `The story: """${st.x}"""` });
             ctx.finish({ title: 'Story retold' });
@@ -1149,7 +1149,7 @@ RUNNERS.bench = (body, ctx) => {
             try { await AudioStore.put(key, blob); } catch (e) {}
             const m = speechMetrics(text, sec, pauses);
             S.bench[key] = Object.assign({ date: today(), day: ctx.daily ? ctx.n : null, sec: Math.round(sec), text: text.slice(0, 2000) }, Mic.ok && !isAndroid ? m : {});
-            if (Mic.ok && !isAndroid && m.words >= 15) { S.metrics.speak.push(Object.assign({ d: today(), kind: 'bench' }, m)); S.metrics.speak = S.metrics.speak.slice(-80); }
+            if (Mic.ok && !isAndroid && m.words >= 15) { S.metrics.speak.push(Object.assign({ d: today(), kind: 'bench' }, m)); S.metrics.speak = S.metrics.speak.slice(-120); checkMiles(); }
             const url = URL.createObjectURL(blob);
             $('[data-res]', body).innerHTML = `<audio controls src="${url}"></audio>${Mic.ok && !isAndroid && text ? metricsHTML(m) : ''}`;
             if (!Mic.ok || isAndroid) addDev('voice', sec);

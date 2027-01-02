@@ -23,6 +23,12 @@ function slotFor(hour) {
 const get = async (path, q = '') => (await fetch(`${DB}${path}.json${AUTH}${q ? (AUTH ? '&' : '?') + q : ''}`)).json();
 const put = (path, val) => fetch(`${DB}${path}.json${AUTH}`, { method: 'PUT', body: JSON.stringify(val) });
 
+// The app writes today's status when it is opened. Before that: day number from the start date, streak from yesterday.
+function dayStatus(date, meta, status, yesterday) {
+  if (status || !meta || !meta.startDate) return status;
+  const n = Math.round((Date.parse(date) - Date.parse(meta.startDate)) / 86400000) + 1;
+  return { n, streak: yesterday && yesterday.safe ? yesterday.streak || 0 : 0 };
+}
 // Method 2 (speaking first): voice in the morning at home, silence at midday, 3 minutes of voice for the streak
 function message2(slot, s) {
   const streak = s.streak || 0, left = s.left != null ? s.left : 7;
@@ -33,7 +39,7 @@ function message2(slot, s) {
   if (slot === 'evening') {
     if (s.safe) return { title: `Streak safe · ${left} task${left > 1 ? 's' : ''} left`, body: 'A short conversation and five fast answers complete the day (+50 XP). Typing is fine.' };
     const miss = [!s.morning && 'the morning session', !s.midday && 'the midday session', voice > 0 && `${v} of voice`].filter(Boolean).join(' + ');
-    return { title: 'Your streak ends at midnight', body: `Still missing: ${miss}. ${streak ? `${streak} day${streak > 1 ? 's' : ''} to protect.` : ''}`.trim() };
+    return { title: streak ? 'Your streak ends at midnight' : 'Still time for today', body: `Still missing: ${miss}. ${streak ? `${streak} day${streak > 1 ? 's' : ''} to protect.` : ''}`.trim() };
   }
   return null;
 }
@@ -70,7 +76,8 @@ export default async function handler(req, res) {
       const tag = `${date}-${slot}`;
       if (last === tag) { out.push(`${uid.slice(0, 5)}: already sent`); continue; }
       if (!push) continue;
-      const msg = message(slot, status, meta);
+      const before = status ? null : await get(`fluent90/${uid}/status/${new Date(Date.parse(date) - 86400000).toISOString().slice(0, 10)}`);
+      const msg = message(slot, dayStatus(date, meta, status, before), meta);
       await put(`fluent90/${uid}/lastPush`, tag);
       if (!msg) { out.push(`${uid.slice(0, 5)}: nothing to remind`); continue; }
       const payload = JSON.stringify(Object.assign(msg, { tag: 'fluent90-' + slot, url: '/fluent/#today' }));

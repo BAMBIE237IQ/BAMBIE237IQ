@@ -338,6 +338,7 @@ const TTS = {
     },
     // Speaks sentence by sentence (long texts stop by themselves on some browsers otherwise)
     speak(text, opts = {}) {
+        this.stop();      // the previous text must not go on, nor report its end
         if (GVoice.on() && !opts.device) return GVoice.speak(text, opts);
         if (!this.ok) { opts.onend && opts.onend(); return; }
         speechSynthesis.cancel();
@@ -675,9 +676,11 @@ const Sync = {
 };
 
 // Erases all progress on every device. Kept: settings, Google account, Gemini key, reminders.
-function eraseAll() {
+// Moving to the new method is one event, always epoch 1: pressing the button on a second device later
+// merges with the progress already made on the first one. A reset from the settings (Date.now()) erases it.
+function eraseAll(epoch = Date.now()) {
     const settings = S.settings;
-    S = freshState(); S.settings = settings; S.epoch = Date.now();
+    S = freshState(); S.settings = settings; S.epoch = epoch;
     save();
     AudioStore.clear();
     if (Sync.ref) { Sync.ref.child('state').remove().catch(() => {}); Sync.ref.child('status').remove().catch(() => {}); if (Sync.ready) Sync.push(); }
